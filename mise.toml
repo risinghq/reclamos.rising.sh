@@ -8,6 +8,10 @@ bun = "1.4.5"
 terraform = "1.17.2"
 tflint = "0.66.0"
 
+[env]
+# uv uses the Python mise pins instead of downloading its own.
+UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
+
 [tasks.install]
 description = "Install Python and web dependencies from the lockfiles"
 run = [
