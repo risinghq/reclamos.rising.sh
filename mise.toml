@@ -9,8 +9,8 @@ terraform = "1.17.2"
 tflint = "0.66.0"
 
 [env]
-# uv uses the Python mise pins instead of downloading its own.
-UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
+# uv takes the Python on PATH, which mise puts first, and never one it manages.
+UV_PYTHON_PREFERENCE = "only-system"
 
 [tasks.install]
 description = "Install Python and web dependencies from the lockfiles"
