@@ -9,8 +9,9 @@ terraform = "1.17.2"
 tflint = "0.66.0"
 
 [env]
-# uv takes the Python on PATH, which mise puts first, and never one it manages.
-UV_PYTHON_PREFERENCE = "only-system"
+# uv prefers the Python on PATH, which mise puts first, and downloads one only
+# for a version a CI job asks for that mise did not install.
+UV_PYTHON_PREFERENCE = "system"
 
 [tasks.install]
 description = "Install Python and web dependencies from the lockfiles"
