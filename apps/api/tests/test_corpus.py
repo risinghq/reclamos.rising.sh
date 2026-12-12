@@ -222,6 +222,19 @@ def test_crawl_ingests_the_recorded_site_and_a_rerun_skips_finished_work(
     }
     assert after == extracted_at
 
+    # A lost database: the store still holds the PDFs, so a rebuild reads them.
+    query(environment, "TRUNCATE resolutions CASCADE")
+    third_site = RecordedSite()
+    crawl_main(CRAWL, fetcher=recorded_fetcher(third_site))
+    assert capsys.readouterr().out == first_output
+    assert [r for r in third_site.requests if r.url.host == "cdn.www.gob.pe"] == []
+    rebuilt = {
+        row["id"]: row["pdf_bytes"]
+        for row in query(environment, "SELECT id, pdf_bytes FROM resolutions")
+    }
+    for resolution_id in RECORDED_IDS:
+        assert rebuilt[resolution_id] == rows[resolution_id]["pdf_bytes"]
+
 
 def test_a_wide_window_is_split_until_the_listing_is_complete(
     environment: Settings, capsys: pytest.CaptureFixture[str]

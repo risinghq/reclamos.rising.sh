@@ -19,7 +19,7 @@ from reclamos_api.corpus.site import (
     split_window,
 )
 from reclamos_api.corpus.sources import SOURCE_BY_SLUG, SOURCES
-from reclamos_api.corpus.store import ObjectStore
+from reclamos_api.corpus.store import ObjectNotFound, ObjectStore
 from reclamos_api.retrieval.embedder import Embedder
 from rqueue import Queue, TaskContext  # pyright: ignore[reportMissingTypeStubs]
 
@@ -215,16 +215,11 @@ class Pipeline:
                 raise FetchError(
                     f"page_{error.reason}", permanent=error.permanent
                 ) from None
-            try:
-                pdf = await self.fetcher.get(page.pdf_url)
-            except FetchError as error:
-                raise FetchError(
-                    f"pdf_{error.reason}", permanent=error.permanent
-                ) from None
-            if not pdf.content.startswith(b"%PDF"):
-                raise StageFailure("not_a_pdf", pdf.headers.get("content-type", ""))
             key = f"resolutions/{resolution_id}.pdf"
-            await self.store.put(key, pdf.content, content_type="application/pdf")
+            content = await self._stored_pdf(key)
+            if content is None:
+                content = await self._fetch_pdf(page.pdf_url)
+                await self.store.put(key, content, content_type="application/pdf")
             async with self.pool.acquire() as connection:
                 await repository.record_download(
                     connection,
@@ -232,10 +227,28 @@ class Pipeline:
                     summary=page.summary,
                     pdf_url=page.pdf_url,
                     pdf_key=key,
-                    sha256=hashlib.sha256(pdf.content).hexdigest(),
-                    size=len(pdf.content),
+                    sha256=hashlib.sha256(content).hexdigest(),
+                    size=len(content),
                 )
         await self._advance_resolution(resolution_id)
+
+    async def _stored_pdf(self, key: str) -> bytes | None:
+        """The PDF a lost database left in the store. The store outlives the
+        database, so a rebuild reads it instead of downloading it again."""
+        try:
+            content = await self.store.get(key)
+        except ObjectNotFound:
+            return None
+        return content if content.startswith(b"%PDF") else None
+
+    async def _fetch_pdf(self, pdf_url: str) -> bytes:
+        try:
+            pdf = await self.fetcher.get(pdf_url)
+        except FetchError as error:
+            raise FetchError(f"pdf_{error.reason}", permanent=error.permanent) from None
+        if not pdf.content.startswith(b"%PDF"):
+            raise StageFailure("not_a_pdf", pdf.headers.get("content-type", ""))
+        return pdf.content
 
     async def _extract(self, resolution_id: int) -> None:
         row = await self._row(resolution_id)
