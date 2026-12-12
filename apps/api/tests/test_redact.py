@@ -116,6 +116,31 @@ redact = Redactor.without_ner().redact
             "Mediante la web de la empresa, el número [TELÉFONO]",
         ),
         ("a jort30@hotmail.com", "a [CORREO]"),
+        # OCR misreads "@" and the dot; the address is still an address.
+        ("correo la.casa.verde(Wgmail.com y", "correo [CORREO] y"),
+        ("correo ana57peQyahoo.com y", "correo [CORREO] y"),
+        ("correo [rquispehWgmail com", "correo [[CORREO]"),
+        ("correo jperez(Wunmsm.edu.pe y", "correo [CORREO] y"),
+        # A complainant's own WhatsApp is a private line.
+        (
+            "A SU CORREO O AL WHATSAPP 987123456",
+            "A SU CORREO O AL WHATSAPP [TELÉFONO]",
+        ),
+        # A signer's name is public record; the DNI in the stamp is not.
+        (
+            "Firmado digitalmente por PEREZ ROJAS JUAN CARLOS FIR . 07712345 hard",
+            "Firmado digitalmente por PEREZ ROJAS JUAN CARLOS FIR . [DNI] hard",
+        ),
+        ("RES DNI [09912345 400712345", "RES DNI [[DNI] 400712345"),
+        # A table row: DNI, account number, then the holder's name.
+        (
+            "1032010 1195786 40171234 LUCIA RAMOS VDA DE TORRES 23.11.2020",
+            "1032010 1195786 [DNI] [NOMBRE] 23.11.2020",
+        ),
+        (
+            "09801234 [Ana Quispe Mamani_ [",
+            "[DNI] [[NOMBRE]_ [",
+        ),
         (
             "código de reclamo FC-1206466-2023",
             "código de reclamo [CÓDIGO]",
@@ -155,6 +180,11 @@ def test_redacts(source: str, expected: str) -> None:
         "contra TELEFÓNICA DEL PERÚ S.A.A. y Entel Perú S.A.",
         # The operator's published channel line is public record.
         "a través de nuestro WhatsApp 999 949 241.",
+        # A ddmmyyyy timestamp in a system log is not a DNI.
+        "21082020 120004 PM Registrar finalización",
+        "13 25057091 050128 PM Programar instalación",
+        # A provider named in prose is not an address.
+        "el dominio gmail.com",
         # Cue words inside ordinary prose are not staff cues: role words in
         # institutional text, mid-line "para:", and OCR junk fields all keep.
         "LA EMPRESA OPERADORA tenga convenios de Roaming Internacional, no debe",

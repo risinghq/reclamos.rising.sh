@@ -21,7 +21,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-REDACTOR_VERSION = "14"
+REDACTOR_VERSION = "15"
 DEFAULT_NER_MODEL = "es_core_news_sm"
 
 LABELS = {
@@ -34,6 +34,15 @@ LABELS = {
 }
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# OCR reads a scanned "@" as "(W", "Q", "fM" or a bare letter, and a dot as a
+# space. A webmail provider glued to a local part is still an address, and so
+# is a bracket-W or bracket-Q glued between two words with a domain after them.
+_OCR_EMAIL = re.compile(
+    r"[\w.+-]+(?:[(\[{]\s?\w{0,2}\s?)?"
+    r"(?i:gmail|hotmail|yahoo|outlook|live|icloud|ymail|msn)"
+    r"(?:\s?[.,]\s?|\s)(?i:com|es)(?:\.(?i:pe))?\b"
+    r"|[\w.+-]+[(\[{][WQ@]\s?[\w-]+(?:\.[\w-]+)+"
+)
 
 _DOCUMENT_LABELS = (
     r"(?:D\.?\s?N\.?\s?I\.?|C\.?\s?E\.?|d\w{0,4}umento\s+(?:nacional\s+)?(?:de\s+)?identidad|"
@@ -41,14 +50,25 @@ _DOCUMENT_LABELS = (
     r"pasaporte|libreta\s+(?:electoral|militar)|carnet\s+de\s+extranjer[ií]a)"
 )
 _DOCUMENT = re.compile(
-    rf"{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\-]*?\b(\d[\d .-]{{5,14}}\d)\b",
+    rf"{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\[(\-]*?\b(\d[\d .-]{{5,14}}\d)\b",
     re.IGNORECASE,
 )
 _IDENTIFIED = re.compile(
     r"identificad[oa]s?\s+(?:debidamente\s+)?con\s+"
-    rf"(?:{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\-]*?)?(\d[\d .-]{{5,14}}\d)\b",
+    rf"(?:{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\[(\-]*?)?(\d[\d .-]{{5,14}}\d)\b",
     re.IGNORECASE,
 )
+# A digital-signature stamp carries the signer's DNI after "FIR".
+_SIGNER_ID = re.compile(r"\bFIR\W{0,4}(\d{8})\b")
+# A table row puts a DNI, sometimes an account number, then the holder's name
+# on one line, with no label.
+_ID_TOKEN = r"(?:[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+|[A-ZÁÉÍÓÚÑ]{2,})"
+_ID_THEN_NAME = re.compile(
+    r"(?<![\d./-])(\d{8})(?![\d/-])[ \t]*(?:\d{6,12}[ \t]+)?[\[(|_]?[ \t]*"
+    rf"({_ID_TOKEN}(?:[ \t]+{_ID_TOKEN}){{1,4}})"
+)
+# An eight-digit run that reads as ddmmyyyy is a date in a system log.
+_DATE_DIGITS = re.compile(r"(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d\d")
 
 _PHONE_LABELS = (
     r"l[ií]neas?(?:\s+telef[oó]nicas?)?(?:\s+fijas?|m[oó]viles?|celular(?:es)?|"
@@ -69,9 +89,11 @@ _MOBILE = re.compile(
 )
 # The operator's published service channels keep their numbers: WhatsApp,
 # call-center and office lines are public record, not a complainant's line.
-# A number is kept only when a channel label sits directly before it.
+# A number is kept only when a channel label sits directly before it. A
+# WhatsApp number is the operator's only as "nuestro WhatsApp": "su WhatsApp"
+# or "al WhatsApp" is the complainant's own line.
 _PUBLIC_CHANNEL = re.compile(
-    r"(?:whatsapp|call\s?center|mesa\s+de\s+partes|"
+    r"(?:nuestr[oa]s?\s+(?:n[uú]mero\s+de\s+)?whatsapp|call\s?center|mesa\s+de\s+partes|"
     r"atenci[oó]n\s+al\s+cliente|central\s+telef[oó]nica|servicio\s+al\s+cliente|"
     r"canal\s+de\s+atenci[oó]n)\W{0,8}$",
     re.IGNORECASE,
@@ -612,11 +634,14 @@ def redactor_from_settings(settings: Any) -> Redactor:
 
 def _regex_spans(text: str) -> list[_Span]:
     spans: list[_Span] = []
-    for match in _EMAIL.finditer(text):
-        spans.append(_Span(match.start(), match.end(), "correo"))
+    for pattern in (_EMAIL, _OCR_EMAIL):
+        for match in pattern.finditer(text):
+            spans.append(_Span(match.start(), match.end(), "correo"))
+    spans += _id_then_name_spans(text)
     for pattern, label in (
         (_DOCUMENT, "dni"),
         (_IDENTIFIED, "dni"),
+        (_SIGNER_ID, "dni"),
         (_PHONE, "telefono"),
         (_MOBILE, "telefono"),
         (_CODE, "codigo"),
@@ -627,6 +652,35 @@ def _regex_spans(text: str) -> list[_Span]:
         follow = _ADDRESS.match(text, tail)
         if follow is not None and not _PUBLIC_ADDRESS.search(follow.group()):
             spans.append(_Span(follow.start(), follow.end(), "direccion"))
+    return spans
+
+
+def _id_then_name_spans(text: str) -> list[_Span]:
+    spans: list[_Span] = []
+    for match in _ID_THEN_NAME.finditer(text):
+        if _DATE_DIGITS.fullmatch(match.group(1)):
+            continue
+        tokens = list(re.finditer(r"\S+", match.group(2)))
+        kept: list[re.Match[str]] = []
+        for token in tokens:
+            word = _fold(token.group(0))
+            if word in ("am", "pm") or (
+                word not in _NAME_CONNECTORS and word in _FIELD_STOP | _NON_NAME_WORDS
+            ):
+                break
+            kept.append(token)
+        while kept and _fold(kept[-1].group(0)) in _NAME_CONNECTORS:
+            kept.pop()
+        if len(kept) < 2:
+            continue
+        spans.append(_Span(match.start(1), match.end(1), "dni"))
+        spans.append(
+            _Span(
+                match.start(2) + kept[0].start(),
+                match.start(2) + kept[-1].end(),
+                "nombre",
+            )
+        )
     return spans
 
 
@@ -793,10 +847,13 @@ def _public_name(text: str, start: int, name: str) -> bool:
 
 
 def _keep_suppressed(spans: list[_Span], zones: list[_Span]) -> list[_Span]:
+    """A zone keeps the signer's name and the institution's lines public. A
+    DNI or an email stays personal data inside it."""
     return [
         span
         for span in spans
-        if not any(zone.start <= span.start < zone.end for zone in zones)
+        if span.label in ("dni", "correo")
+        or not any(zone.start <= span.start < zone.end for zone in zones)
     ]
 
 
