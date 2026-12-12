@@ -12,6 +12,10 @@ services:
       retries: 20
     ports:
       - "5432:5432"
+    # Cards and verdicts are paid work that only the database holds. The
+    # image's own volume is anonymous and dies with the container.
+    volumes:
+      - pgdata:/var/lib/postgresql
 
   api:
     build:
@@ -51,4 +55,5 @@ services:
         condition: service_healthy
 
 volumes:
+  pgdata:
   pdfs:

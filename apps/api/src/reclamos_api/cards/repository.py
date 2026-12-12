@@ -134,11 +134,12 @@ async def apply_redaction(
 
 
 async def unjudged(
-    connection: Any, sector: Sector | None = None
+    connection: Any, sector: Sector | None = None, writer: str | None = None
 ) -> list[tuple[int, dict[str, Points], Sector]]:
     """Current cards with at least one field and no current verdict, smallest
-    id first. A card is current under the prompt version of its resolution's
-    sector, and its verdict under that sector's judge version."""
+    id first, only those `writer` stored when it is given. A card is current
+    under the prompt version of its resolution's sector, and its verdict under
+    that sector's judge version."""
     rows = await connection.fetch(
         """
         SELECT c.resolution_id, c.fields, r.sector
@@ -151,6 +152,7 @@ async def unjudged(
           AND c.judge_version IS DISTINCT FROM v.judge_version
           AND c.fields <> '{}'::jsonb
           AND ($5::text IS NULL OR r.sector = $5)
+          AND ($6::text IS NULL OR c.model = $6)
         ORDER BY c.resolution_id
         """,
         PROMPT_VERSIONS["telecom"],
@@ -158,6 +160,7 @@ async def unjudged(
         PROMPT_VERSIONS["energy"],
         JUDGE_VERSIONS["energy"],
         sector,
+        writer,
     )
     return [
         (row["resolution_id"], card_fields(row["fields"]), row["sector"])

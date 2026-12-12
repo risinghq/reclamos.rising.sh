@@ -10,6 +10,7 @@ from reclamos_eval.questions import QUESTIONS, QuestionFileError
 from rqueue import Queue, Worker  # pyright: ignore[reportMissingTypeStubs]
 
 from reclamos_api.cards import commands as card_commands
+from reclamos_api.cards import handoff
 from reclamos_api.config import Settings
 from reclamos_api.corpus import repository
 from reclamos_api.corpus.export import ExportError, export_dataset
@@ -35,6 +36,17 @@ from reclamos_api.rules.sync import sync as sync_rules
 
 FIRST_PUBLISHED = date(2003, 1, 1)
 LIMA = ZoneInfo("America/Lima")
+
+
+def _shard(value: str) -> tuple[int, int]:
+    index, _, count = value.partition("/")
+    try:
+        shard = int(index), int(count)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not K/N") from None
+    if not 0 <= shard[0] < shard[1]:
+        raise argparse.ArgumentTypeError(f"{value!r} needs 0 <= K < N")
+    return shard
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -129,6 +141,45 @@ def build_parser() -> argparse.ArgumentParser:
     card_actions.add_parser(
         "redact",
         help="redact the stored card fields and readings with the current redactor",
+    )
+    export = card_actions.add_parser(
+        "export",
+        help="write the cards to write, or the cards to judge, for agent sessions",
+    )
+    export.add_argument("directory", type=Path, help="an empty or missing directory")
+    export.add_argument(
+        "--judge",
+        action="store_true",
+        help="export cards without a verdict (default: resolutions without a card)",
+    )
+    export.add_argument(
+        "--sector",
+        choices=SECTORS,
+        default=None,
+        help="only this sector's resolutions (default: every sector)",
+    )
+    export.add_argument("--limit", type=int, default=None, help="export at most N")
+    export.add_argument(
+        "--shard",
+        type=_shard,
+        default=(0, 1),
+        metavar="K/N",
+        help="only resolutions whose id is K modulo N, one shard per session",
+    )
+    export.add_argument(
+        "--written-by",
+        default=None,
+        metavar="WRITER",
+        help="with --judge, only the cards this writer stored",
+    )
+    imports = card_actions.add_parser(
+        "import", help="check and store the replies the sessions wrote"
+    )
+    imports.add_argument("directory", type=Path, help="a directory `export` wrote")
+    imports.add_argument(
+        "--writer",
+        required=True,
+        help="who wrote the replies, stored as the model (e.g. claude-code-sonnet)",
     )
 
     dataset = commands.add_parser(
@@ -297,6 +348,20 @@ async def run_cards(
         return await card_commands.report(settings, sector=arguments.sector)
     if arguments.action == "redact":
         return await card_commands.redact(settings)
+    if arguments.action == "export":
+        return await handoff.export_pass(
+            settings,
+            arguments.directory,
+            "judge" if arguments.judge else "write",
+            sector=arguments.sector,
+            limit=arguments.limit,
+            shard=arguments.shard,
+            written_by=arguments.written_by,
+        )
+    if arguments.action == "import":
+        return await handoff.import_pass(
+            settings, arguments.directory, writer=arguments.writer
+        )
     building = arguments.action == "build"
     if model is None:
         try:
