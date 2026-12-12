@@ -118,12 +118,18 @@ class Pipeline:
         stage = repository.next_stage(row)
         if stage is None:
             return
+        # The embedder runs one batch at a time. Embed jobs share one slot and
+        # rank below the other stages, so they never hold every worker while
+        # downloads and extractions wait.
+        embed = stage == "embed"
         await self.queue.enqueue(
             connection,
             task=f"corpus.{stage}",
             payload={"id": row["id"]},
             dedupe_key=f"corpus.{stage}:{row['id']}",
             on_conflict="return_existing",
+            priority=-1 if embed else 0,
+            concurrency_key="corpus.embed" if embed else None,
         )
 
     async def discover(self, payload: dict[str, str], context: TaskContext) -> None:
