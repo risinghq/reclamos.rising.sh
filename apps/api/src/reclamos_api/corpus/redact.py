@@ -21,7 +21,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-REDACTOR_VERSION = "15"
+REDACTOR_VERSION = "16"
 DEFAULT_NER_MODEL = "es_core_news_sm"
 
 LABELS = {
@@ -34,11 +34,13 @@ LABELS = {
 }
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# OCR reads a scanned "@" as "(W", "Q", "fM" or a bare letter, and a dot as a
-# space. A webmail provider glued to a local part is still an address, and so
-# is a bracket-W or bracket-Q glued between two words with a domain after them.
+# OCR reads a scanned "@" as "(W", "Q", "fM", a bare letter or a space, and a
+# dot as a space. A webmail provider after a local part is still an address,
+# and so is a bracket-W or bracket-Q glued between two words with a domain
+# after them. A space stands for "@" only after a digit, dot or underscore,
+# since prose says "el dominio gmail.com".
 _OCR_EMAIL = re.compile(
-    r"[\w.+-]+(?:[(\[{]\s?\w{0,2}\s?)?"
+    r"[\w.+-]+(?:[(\[{]\s?\w{0,2}\s?|(?<=[\d._])\s)?"
     r"(?i:gmail|hotmail|yahoo|outlook|live|icloud|ymail|msn)"
     r"(?:\s?[.,]\s?|\s)(?i:com|es)(?:\.(?i:pe))?\b"
     r"|[\w.+-]+[(\[{][WQ@]\s?[\w-]+(?:\.[\w-]+)+"
@@ -49,8 +51,10 @@ _DOCUMENT_LABELS = (
     r"identidad|"
     r"pasaporte|libreta\s+(?:electoral|militar)|carnet\s+de\s+extranjer[ií]a)"
 )
+# OCR sometimes glues the number to "DNI" with no separator.
 _DOCUMENT = re.compile(
-    rf"{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\[(\-]*?\b(\d[\d .-]{{5,14}}\d)\b",
+    rf"(?:{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\[(\-]*?\b|\bDNI(?=\d))"
+    r"(\d[\d .-]{5,14}\d)\b",
     re.IGNORECASE,
 )
 _IDENTIFIED = re.compile(
@@ -59,7 +63,7 @@ _IDENTIFIED = re.compile(
     re.IGNORECASE,
 )
 # A digital-signature stamp carries the signer's DNI after "FIR".
-_SIGNER_ID = re.compile(r"\bFIR\W{0,4}(\d{8})\b")
+_SIGNER_ID = re.compile(r"\bFIR\W{0,6}(\d{8})\b")
 # A table row puts a DNI, sometimes an account number, then the holder's name
 # on one line, with no label.
 _ID_TOKEN = r"(?:[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+|[A-ZÁÉÍÓÚÑ]{2,})"
@@ -132,6 +136,13 @@ _ADDRESS_LEAD = re.compile(
     r"\b(?:en|es)\s+)"
     r"|(?:el|la|en)\s+)",
     re.IGNORECASE,
+)
+# A header line "Domicilio procesal: ..." holds an address of any shape, so the
+# whole value after the colon is redacted.
+_ADDRESS_FIELD = re.compile(
+    r"^\W{0,3}(?:domicilio(?:\s+(?:real|procesal|legal))?|direcci[oó]n)"
+    r"(?:\s+de\s+la\s+recurrente(?:\s*\d)?)?\s*[\"”]?\s*[:;]\s*(\S[^\n]*)",
+    re.IGNORECASE | re.MULTILINE,
 )
 # The institution's own seat and any company's legal address are public record.
 _PUBLIC_ADDRESS = re.compile(
@@ -652,6 +663,9 @@ def _regex_spans(text: str) -> list[_Span]:
         follow = _ADDRESS.match(text, tail)
         if follow is not None and not _PUBLIC_ADDRESS.search(follow.group()):
             spans.append(_Span(follow.start(), follow.end(), "direccion"))
+    for match in _ADDRESS_FIELD.finditer(text):
+        if not _PUBLIC_ADDRESS.search(match.group(1)):
+            spans.append(_Span(match.start(1), match.end(1), "direccion"))
     return spans
 
 

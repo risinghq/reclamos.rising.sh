@@ -157,6 +157,13 @@ redact = Redactor.without_ner().redact
             "el señor Cristian Portugal, asesor de la empresa",
             "el señor [NOMBRE], asesor de la empresa",
         ),
+        (
+            "Materia: Corte\nDomicilio procesal: Manzana B- lote 1- Puente Piedra- Lima\n",
+            "Materia: Corte\nDomicilio procesal: [DIRECCIÓN]\n",
+        ),
+        ("escribir a carolina.aliaga66680 gmail.com hoy", "escribir a [CORREO] hoy"),
+        ("con DNI07041028 y", "con DNI[DNI] y"),
+        ("firmado FIR\n: . 07720411 hard", "firmado FIR\n: . [DNI] hard"),
     ],
 )
 def test_redacts(source: str, expected: str) -> None:

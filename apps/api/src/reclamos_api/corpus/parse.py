@@ -33,7 +33,7 @@ MONTHS = {
 
 # `PARSER_VERSION` marks what filled the parsed fields: a change to the
 # parser bumps it so a crawl re-parses the rows an older parser read.
-PARSER_VERSION = "5"
+PARSER_VERSION = "6"
 
 # These labels end the value of the preceding field.
 _LABELS = (
@@ -44,7 +44,8 @@ _LABELS = (
     r"SENTIDO\s+DE\s+LA\s+RESOLUCI.N|N.MERO\s+DE\s+(?:SERVICIO|RECLAMO|SUMINISTRO)|"
     r"SUMINISTRO|UBICACI.N|MONTO|"
     r"CICLO\s+DE\s+FACTURACI.N|SUMILLA|"
-    r"REFERENCIA|RECLAMO\s+EN\s+.{1,4}\s+INSTANCIA|VISTO|ANTECEDENTES"
+    r"REFERENCIA|RECLAMO\s+EN\s+.{1,4}\s+INSTANCIA|VISTO|ANTECEDENTES|"
+    r"DOMICILIO(?:\s+(?:PROCESAL|REAL|LEGAL))?|CORREO\s+ELECTR.NICO"
 )
 
 # A scan leaves a stray mark, a border or one or two characters before a label.
