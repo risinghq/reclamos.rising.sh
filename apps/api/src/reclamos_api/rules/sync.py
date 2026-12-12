@@ -636,7 +636,11 @@ async def sync(
     sources: Sequence[RuleSource] = SOURCES,
     download: Download = _download,
 ) -> dict[str, int]:
+    # Text and NER run before the transaction opens, so it holds its locks only
+    # for the writes. Passages are redacted and embedded inside it, because the
+    # model they need is locked there.
     bodies: dict[str, str] = {}
+    redacted: dict[str, str] = {}
     hashes: dict[str, str] = {}
     for source in sources:
         pdf = await download(source.pdf_url)
@@ -652,6 +656,7 @@ async def sync(
             ocr_page_segmentation=ocr_page_segmentation,
         )
         bodies[source.slug] = extracted.text
+        redacted[source.slug] = redactor.redact(extracted.text)
         hashes[source.slug] = digest
 
     by_base: dict[str, list[RuleSource]] = {}
@@ -710,7 +715,7 @@ async def sync(
                     f"rules/{source.slug}.pdf",
                     hashes[source.slug],
                     bodies[source.slug],
-                    redactor.redact(bodies[source.slug]),
+                    redacted[source.slug],
                     REDACTOR_VERSION,
                     _build_hash(source, [source]),
                     _build_hash(source, [source]),
@@ -728,7 +733,7 @@ async def sync(
                     WHERE slug = $1 AND redactor_version IS DISTINCT FROM $3
                     """,
                     source.slug,
-                    redactor.redact(bodies[source.slug]),
+                    redacted[source.slug],
                     REDACTOR_VERSION,
                 )
             await connection.execute(
