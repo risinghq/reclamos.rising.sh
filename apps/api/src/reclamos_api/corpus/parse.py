@@ -33,7 +33,7 @@ MONTHS = {
 
 # `PARSER_VERSION` marks what filled the parsed fields: a change to the
 # parser bumps it so a crawl re-parses the rows an older parser read.
-PARSER_VERSION = "4"
+PARSER_VERSION = "5"
 
 # These labels end the value of the preceding field.
 _LABELS = (
