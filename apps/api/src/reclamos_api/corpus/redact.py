@@ -661,7 +661,7 @@ def _id_then_name_spans(text: str) -> list[_Span]:
         if _DATE_DIGITS.fullmatch(match.group(1)):
             continue
         tokens = list(re.finditer(r"\S+", match.group(2)))
-        kept = []
+        kept: list[re.Match[str]] = []
         for token in tokens:
             word = _fold(token.group(0))
             if word in ("am", "pm") or (
