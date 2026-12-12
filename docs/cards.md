@@ -12,6 +12,7 @@ call, so visitors never spend model credit. The code is in
 | `judge.py`      | The judge that reads each checked point against its quote   |
 | `repository.py` | The `cards` table: stale cards, writes, verdicts and report |
 | `commands.py`   | `reclamos cards build`, `judge` and `report`                |
+| `handoff.py`    | `reclamos cards export` and `import`, for agent sessions    |
 
 ## The card
 
@@ -147,6 +148,45 @@ a trade name joined by a dash ("... S.A. — Cálidda") do not count. A trade na
 or acronym alone ("Cálidda", "GNLC") matches through `OPERATOR_ALIASES` and
 `IMPUGNADA_OPERATORS`, where the parser maps operator names. A date matches on
 its value.
+
+## Agent sessions
+
+Cards and verdicts can be written by agent sessions instead of API calls. The
+sessions read files and write replies. The import puts every reply through the
+same checks a model reply gets.
+
+`reclamos cards export DIR` writes every resolution without a current card to
+`DIR`, and `--judge` writes every current card without a current verdict
+instead. It takes `--sector` and `--limit`, and it refuses a directory that
+holds anything, so a second export never overwrites replies.
+
+`--shard K/N` keeps the resolutions whose id is K modulo N. Give each writer its
+own shard so no two write the same card. With `--judge`, `--written-by WRITER`
+keeps the cards that writer stored, so each judge session gets another writer's
+cards.
+
+| Path                       | Holds                                                |
+| -------------------------- | ---------------------------------------------------- |
+| `handoff.json`             | The pass: `write` or `judge`                         |
+| `README.md`                | What a session does with the directory               |
+| `instructions/<sector>.md` | The sector's system prompt and the reply schema      |
+| `inputs/<id>.txt`          | The text the API path sends as the user message      |
+| `manifest.jsonl`           | One line per input, with the versions it was read at |
+| `replies/<id>.json`        | One reply per input, written by the sessions         |
+
+`reclamos cards import DIR --writer NAME` stores each reply. NAME is stored as
+the card's `model` or the verdict's `judge_model`, and an imported card costs
+US$0. A write reply goes through `check_card` and the redactor, then
+`save_card`. A judge reply goes through the same parse as a judge call, then
+`save_verdict`. The import skips a reply whose resolution changed since the
+export: a new body or prompt version for a card, and new card text or judge
+version for a verdict. It also skips a resolution that already has a current
+card or verdict. It prints the replies still missing, the ones already current,
+the skipped ones and the unreadable ones, so the same directory can be imported
+again as sessions finish.
+
+The judge pass needs a fresh session, not the one that wrote the cards: a writer
+that judges its own points would back them.
 
 ## Limits
 

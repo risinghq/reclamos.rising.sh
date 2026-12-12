@@ -130,16 +130,23 @@ async def judge_card(
         purpose="judge",
         budget=budget,
     )
-    reply = metered.completion.parsed()
-    items: Any = None if reply is None else reply.get("unsupported")
-    if metered.completion.stop_reason == "max_tokens" or not isinstance(items, list):
+    if metered.completion.stop_reason == "max_tokens":
         return CardVerdict(None, metered.usd)
+    return CardVerdict(parse_verdict(metered.completion.parsed()), metered.usd)
+
+
+def parse_verdict(reply: dict[str, Any] | None) -> list[dict[str, Any]] | None:
+    """The unsupported points a judge's reply names, or None when the reply
+    has no `unsupported` list."""
+    items: Any = None if reply is None else reply.get("unsupported")
+    if not isinstance(items, list):
+        return None
     entries = [
         cast("dict[str, Any]", item)
         for item in cast("list[Any]", items)
         if isinstance(item, dict)
     ]
-    unsupported = [
+    return [
         {
             "field": str(entry.get("field", "")),
             "point": entry.get("point"),
@@ -147,7 +154,6 @@ async def judge_card(
         }
         for entry in entries
     ]
-    return CardVerdict(unsupported, metered.usd)
 
 
 def card_text(fields: dict[str, Points]) -> str:

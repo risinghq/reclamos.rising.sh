@@ -136,8 +136,10 @@ declara cosas distintas sobre reclamos o extremos distintos y "sin_efecto" \
 si no resuelve el reclamo: declara nula la resolución apelada o la \
 resolución ficta y ordena un nuevo pronunciamiento, declara que carece de \
 objeto pronunciarse o desestima la solicitud.
-- operator: el nombre de la empresa concesionaria o distribuidora como \
-aparece en el texto.
+- operator: la razón social de la empresa concesionaria o distribuidora como \
+aparece en el texto, por ejemplo "Luz del Sur S.A.A.". "La empresa \
+distribuidora" o "la concesionaria" no es un nombre: si el texto no nombra a \
+la empresa, deja la lectura vacía.
 - resolved_on: la fecha de la resolución, en formato AAAA-MM-DD.
 Cada lectura lleva la cita del texto que la muestra. Si el texto no la \
 muestra, deja "value" y "quote" vacíos.
@@ -237,6 +239,11 @@ class Unreadable(Exception):
         self.usd = usd
 
 
+def card_input(body: str) -> str:
+    """What the writer reads besides the system prompt."""
+    return f"Texto de la resolución:\n\n{body}"
+
+
 async def write_card(
     ledger: Ledger,
     model: LanguageModel,
@@ -252,7 +259,7 @@ async def write_card(
         Prompt(
             model=card_model,
             system=SYSTEMS[sector],
-            text=f"Texto de la resolución:\n\n{body}",
+            text=card_input(body),
             schema=SCHEMA,
             max_tokens=MAX_CARD_TOKENS,
             timeout_s=CARD_TIMEOUT_S,
