@@ -3,7 +3,8 @@
 Every text field is the redacted text: resolutions come from `redacted_body`,
 rule documents from their own `redacted_body`, passages from `chunks` and
 `rule_passages`, which are built from redacted text. No PDFs, no embeddings
-and no cards. The export refuses to write when a resolution that has a body,
+and no cards. Skipped listing entries (Osinergmin's Cuerpos Colegiados, TSC
+and other non-JARU numbers) are not user-complaint resolutions and stay out. The export refuses to write when a resolution that has a body,
 or a rule document, has no redacted text at the current redactor version.
 """
 
@@ -67,7 +68,7 @@ async def export_dataset(settings: Settings, directory: Path) -> str:
                    pdf_url, pdf_sha256, pdf_bytes, page_count, ocr_pages,
                    text_method, number, resolved_on, operator, subject,
                    claim_type, appeal_kind, outcome, is_precedent, redacted_body
-            FROM resolutions ORDER BY id
+            FROM resolutions WHERE skipped_reason IS NULL ORDER BY id
             """
         )
         passages = await connection.fetch(
@@ -79,7 +80,7 @@ async def export_dataset(settings: Settings, directory: Path) -> str:
         )
         documents = await connection.fetch(
             """
-            SELECT slug, title, kind, approved_by, text_date, pdf_url,
+            SELECT slug, sector, title, kind, approved_by, text_date, pdf_url,
                    pdf_sha256, visitor_searchable, redacted_body
             FROM rule_documents ORDER BY slug
             """
@@ -140,6 +141,7 @@ def _resolution(row: Any) -> dict[str, Any]:
 def _document(row: Any) -> dict[str, Any]:
     return {
         "slug": row["slug"],
+        "sector": row["sector"],
         "title": row["title"],
         "kind": row["kind"],
         "approved_by": row["approved_by"],

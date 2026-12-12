@@ -25,7 +25,7 @@ from reclamos_api.corpus.extract import missing_tools
 from reclamos_api.corpus.jobs import QUEUE_NAME, Pipeline
 from reclamos_api.corpus.redact import Redactor
 from reclamos_api.corpus.site import USER_AGENT, Fetcher, ListedResolution
-from reclamos_api.corpus.sources import OSIPTEL
+from reclamos_api.corpus.sources import OSINERGMIN, OSIPTEL
 from reclamos_api.corpus.store import LocalStore
 from reclamos_api.db import database_pool
 from rqueue import Queue, Worker  # pyright: ignore[reportMissingTypeStubs]
@@ -493,15 +493,25 @@ def test_a_file_that_is_not_a_pdf_fails_extraction_with_a_reason(
 @pytest.mark.skipif(
     bool(missing_tools(ocr=False)), reason=f"needs {missing_tools(ocr=False)}"
 )
-def test_export_writes_each_resolutions_sector(
+def test_export_writes_each_resolutions_sector_and_leaves_out_skipped_entries(
     environment: Settings, tmp_path: Path
 ) -> None:
     async def seed(pool: Any, store: LocalStore) -> None:
         await seed_downloaded(pool, store, 104, text_pdf(RESOLUTION_LINES))
+        colegiado = ListedResolution(
+            id=105,
+            page_url="https://www.gob.pe/institucion/osinergmin/normas-legales/105-x",
+            expediente="Resolución del Cuerpo Colegiado N.° 004-2004-OS/CC-13",
+            published_on=date(2004, 5, 3),
+        )
+        async with pool.acquire() as connection:
+            await repository.upsert_listed(connection, OSINERGMIN, [colegiado])
 
     run_jobs(environment, seed)
 
     asyncio.run(export_dataset(environment, tmp_path))
 
-    [line] = (tmp_path / "resolutions.jsonl").read_text().strip().splitlines()
-    assert json.loads(line)["sector"] == "telecom"
+    lines = (tmp_path / "resolutions.jsonl").read_text().strip().splitlines()
+    assert [(r["id"], r["sector"]) for r in map(json.loads, lines)] == [
+        (104, "telecom")
+    ]
