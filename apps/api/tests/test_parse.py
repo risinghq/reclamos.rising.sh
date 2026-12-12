@@ -393,6 +393,37 @@ def test_reads_a_jaru_appeal_and_the_company_from_the_impugnada_code() -> None:
     assert parsed.outcome == "fundado"
 
 
+@pytest.mark.parametrize(
+    ("line", "operator"),
+    [
+        pytest.param(
+            "Resoluciones impugnadas: Nos. GNLC-RES-1-2020 y GNLC-RES-2-2020",
+            "GAS NATURAL DE LIMA Y CALLAO S.A.",
+            id="plural",
+        ),
+        pytest.param(
+            "Resolución impugnada: 672979105-1-2024-PLUZ ENERGÍA PERÚ S.A.A./CCP-E",
+            "PLUZ ENERGIA PERU S.A.A.",
+            id="pluz-name-in-code",
+        ),
+        pytest.param(
+            "Resolución impugnada: GC-123-2024-ELECTRO DUNAS S.A.A.",
+            "ELECTRO DUNAS S.A.A.",
+            id="dunas-name-in-code",
+        ),
+    ],
+)
+def test_reads_the_company_from_other_impugnada_lines(line: str, operator: str) -> None:
+    body = JARU_APPEAL_2021.replace(
+        "Resolución impugnada: N* GNLC-RES-12681-2020", line
+    ).replace(
+        "contra la Resolución N* GNLC-RES-12681-2020.",
+        "contra la resolución impugnada.",
+    )
+
+    assert parse_resolution(body, sector="energy").operator == operator
+
+
 @pytest.mark.parametrize("code", ["GC-RES-306050-2018", "SEAL-RES-123-2018"])
 def test_a_company_code_quoted_for_another_case_is_not_the_operator(
     code: str,
