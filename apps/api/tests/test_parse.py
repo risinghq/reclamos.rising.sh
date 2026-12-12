@@ -344,6 +344,8 @@ Expediente: N* 202100215314
 Concesionaria: Gas Natural de Lima y Callao S.A. Cálidda
 Materia: Queja por facturar deuda materia de reclamo, por no elevar expediente
 de apelación y por corte de servicio estando en reclamo
+Domicilio procesal: Manzana B- lote 1- Puente Piedra- Lima
+Correo electrónico: ana.casa(Wgmail.com
 Suministro: |
 SUMILLA: La queja por facturar deuda materia de reclamo es fundada cuando la
 concesionaria no acreditó que no incluyó indebidamente el importe reclamado en
@@ -386,6 +388,10 @@ def test_reads_a_jaru_queja() -> None:
     assert parsed.resolved_on == date(2021, 10, 27)
     assert parsed.operator == "GAS NATURAL DE LIMA Y CALLAO S.A."
     assert parsed.appeal_kind == "queja"
+    assert parsed.subject == (
+        "Queja por facturar deuda materia de reclamo, por no elevar expediente "
+        "de apelación y por corte de servicio estando en reclamo"
+    )
     assert parsed.claim_type == "procedural"
     assert parsed.outcome == "fundado"
 
