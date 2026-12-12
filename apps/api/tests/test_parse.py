@@ -176,9 +176,19 @@ def test_reads_the_labels_of_2026_resolutions() -> None:
     assert parsed.outcome == "infundado"
 
 
-def test_the_operator_on_the_page_wins_over_the_scan() -> None:
+def test_the_operator_on_the_page_wins_over_an_unknown_scan() -> None:
     parsed = parse_resolution(
         resolution(operator="A."), summary="Empresa: ENTEL PERÚ S.A.\nSumilla: x"
+    )
+
+    assert parsed.operator == "ENTEL PERU S.A."
+
+
+def test_a_known_operator_in_the_scan_wins_over_the_page() -> None:
+    # TRASU file 6134975: the listing says América Móvil, the resolution Entel.
+    parsed = parse_resolution(
+        resolution(operator="ENTEL PERÚ S.A."),
+        summary="Empresa: AMÉRICA MÓVIL PERÚ S.A.C.\nSumilla: x",
     )
 
     assert parsed.operator == "ENTEL PERU S.A."

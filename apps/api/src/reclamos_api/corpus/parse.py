@@ -671,10 +671,16 @@ def _field(header: str, label: str) -> str | None:
 
 
 def _operator(header: str, summary: str) -> str | None:
-    """The operator's name. The page's own `Empresa:` line is typed text, so it
-    wins over the scan when the page has one."""
+    """The operator's name. A scan that reads as a known operator wins, because
+    the page's typed `Empresa:` line names the wrong company on some files. The
+    typed line wins over a scan that matches no known operator."""
+    scanned = _field(header, r"EMPRESA\s*OPERADORA")
+    if scanned and (
+        known := _known_operator(_letters(_plain(scanned.splitlines()[0]).upper()))
+    ):
+        return known
     named = re.search(r"^Empresa:(.*)$", summary, re.IGNORECASE | re.MULTILINE)
-    value = named[1] if named else _field(header, r"EMPRESA\s*OPERADORA")
+    value = named[1] if named else scanned
     if not value or not value.strip():
         # A table scanned as columns puts the values after all the labels.
         return _known_operator_in(header)
