@@ -33,7 +33,7 @@ MONTHS = {
 
 # `PARSER_VERSION` marks what filled the parsed fields: a change to the
 # parser bumps it so a crawl re-parses the rows an older parser read.
-PARSER_VERSION = "3"
+PARSER_VERSION = "4"
 
 # These labels end the value of the preceding field.
 _LABELS = (
@@ -165,9 +165,13 @@ _SIGNATURE = re.compile(r"^\s*(firmado|reg[íi]strese)", re.IGNORECASE)
 # themselves confirm are mapped: `GC` matched Hidrandina cases more often
 # than Electro Dunas, and `SGGC` and `SEL` stay unconfirmed.
 _IMPUGNADA = re.compile(
-    r"[Ii]mpugnada\s*[:\-]?\s*(?:N\s*[°º\*\.“”\"]*\s*)?"
+    r"[Ii]mpugnadas?\s*[:\-]?\s*(?:Resoluci[oó]n\s+)?"
+    r"(?:N(?:os)?\s*[°º\*\.“”\"?]*\s*)?"
     r"([A-ZÁÉÍÓÚÑ]{2,10})\s*[-/]"
 )
+# Since 2024 the Pluz and Enel codes print the company's own name
+# ("672979105-1-2024-PLUZ ENERGÍA PERÚ S.A.A./CCP-E").
+_IMPUGNADA_LINE = re.compile(r"[Ii]mpugnadas?\s*:([^\n]{0,120})")
 IMPUGNADA_OPERATORS = {
     "GNLC": "GAS NATURAL DE LIMA Y CALLAO S.A.",
     "GLNC": "GAS NATURAL DE LIMA Y CALLAO S.A.",
@@ -477,6 +481,11 @@ def _energy_operator(header: str) -> str | None:
             return known
         close = get_close_matches(name, ENERGY_OPERATORS, n=1, cutoff=0.85)
         return close[0] if close else name
+    if line := _IMPUGNADA_LINE.search(header):
+        letters = _letters(line[1])
+        for known in ENERGY_OPERATORS:
+            if _letters(_LEGAL_SUFFIX.sub("", known)) in letters:
+                return known
     if match := _IMPUGNADA.search(header):
         return IMPUGNADA_OPERATORS.get(_plain(match[1]).upper())
     return None
