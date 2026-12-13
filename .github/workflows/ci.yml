@@ -224,15 +224,14 @@ jobs:
           for _ in $(seq 1 360); do
             status=$(aws ecs describe-tasks --cluster reclamos --tasks "$task" \
               --query 'tasks[0].lastStatus' --output text)
-            [ "$status" = STOPPED ] && break
             case "$status" in
-              PROVISIONING|PENDING|ACTIVATING|RUNNING|DEACTIVATING|STOPPING) ;;
-              *) echo "migration task reports status $status"; exit 1 ;;
+              STOPPED) break ;;
+              None) echo "ECS no longer knows migration task $task"; exit 1 ;;
             esac
             sleep 10
           done
           aws logs get-log-events --log-group-name /ecs/reclamos \
-            --log-stream-name "worker/worker/${task##*/}" \
+            --log-stream-name "worker/worker/${task##*/}" --start-from-head \
             --query 'events[].message' --output text || true
           code=$(aws ecs describe-tasks --cluster reclamos --tasks "$task" \
             --query 'tasks[0].containers[0].exitCode' --output text)
