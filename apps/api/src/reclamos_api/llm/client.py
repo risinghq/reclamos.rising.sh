@@ -80,7 +80,7 @@ class ModelSpec:
     # The setting that turns thinking off: Anthropic's `thinking`, OpenRouter's
     # `reasoning`. Without it the model may think, and its thinking tokens
     # count against `max_tokens`, so a short cap can end the reply before any
-    # text is written. Haiku 5.5 takes "disabled"; Sonnet 5.5 rejects it and
+    # text is written. Haiku 5.5 takes "disabled". Sonnet 5.5 rejects it and
     # takes "between_tools".
     # https://platform.claude.com/docs/en/api/errors, read 2026-11-14.
     thinking_off: dict[str, Any]
@@ -89,7 +89,7 @@ class ModelSpec:
 _OPENROUTER_NO_REASONING = {"enabled": False}
 
 # https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-14.
-# Haiku 5.5 doubles in price above 100,000 prompt tokens; MAX_PROMPT_CHARS keeps
+# Haiku 5.5 doubles in price above 100,000 prompt tokens. MAX_PROMPT_CHARS keeps
 # every prompt far below that. OpenRouter prices are the dearest endpoint that
 # supports structured outputs below a long-context tier, from
 # https://openrouter.ai/api/v1/models/<id>/endpoints, read 2026-11-16. A model

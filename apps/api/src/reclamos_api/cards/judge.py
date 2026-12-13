@@ -41,8 +41,8 @@ respalda. Un punto que su cita respalda no va en la lista, ni siquiera con \
 una nota. Si todos son fieles, deja "unsupported" vacío. Escribe en español.
 """
 
-# The energy judge reads the same fields and the same rule of faithfulness;
-# it names the JARU and the "empresa concesionaria o distribuidora".
+# The energy judge reads the same fields and the same rule of faithfulness.
+# It names the JARU and the "empresa concesionaria o distribuidora".
 ENERGY_SYSTEM = """\
 Revisas fichas escritas a partir de resoluciones de la JARU de Osinergmin.
 

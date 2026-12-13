@@ -46,5 +46,6 @@ Run the quality gate with:
 mise run check
 ```
 
-The [manual](docs/readme.md) indexes the architecture and operations guides.
-Agent rules live in [AGENTS.md](AGENTS.md).
+[architecture.md](architecture.md) maps the code and runtime. The
+[manual](docs/readme.md) indexes the guides for each subsystem and for
+operations. Agent rules live in [AGENTS.md](AGENTS.md).

@@ -83,7 +83,7 @@ muestra, deja "value" y "quote" vacíos.
 """
 
 # The energy prompt keeps the same fields, the same quote rules and the same
-# readings; it names the JARU instead of the TRASU, and what the sector calls
+# readings. It names the JARU instead of the TRASU, and what the sector calls
 # the company instead of "empresa operadora". It also glosses each outcome
 # value, since a JARU resolutive can quote the verdict it overturns and
 # `nula` sends the file back without a ruling on the claim.

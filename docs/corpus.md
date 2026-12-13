@@ -67,8 +67,8 @@ Each step is an `rqueue` job, and each job queues the next:
    `resolutions/<id>.pdf` with its SHA-256 and size.
 3. `corpus.extract` reads the text layer of each page and runs OCR on pages that
    have none. Resolutions published as scans are the common case.
-4. `corpus.redact` replaces what identifies a person in `body` — names, document
-   numbers, lines, emails, home addresses and account codes — with fixed labels
+4. `corpus.redact` replaces what identifies a person in `body` (names, document
+   numbers, lines, emails, home addresses and account codes) with fixed labels
    (`[NOMBRE]`, `[DNI]`, `[TELÉFONO]`, `[CORREO]`, `[DIRECCIÓN]`, `[CÓDIGO]`)
    and stores the result in `redacted_body`. Names that are public record stay:
    the vocales and secretaries who sign, OSIPTEL officials in their role, the
@@ -95,12 +95,13 @@ applied to stored text by running `reclamos corpus crawl`.
 fields, like `redactor_version` marks the redactor. A change to the parser bumps
 it: the next `reclamos corpus crawl` then re-parses every extracted row,
 including ones the older parser already stored fields for. That is how a parser
-fix reaches rows that never failed — for example an energy row stored with the
-wrong `appeal_kind` — without a new download or a second crawl.
+fix reaches rows that never failed, such as an energy row stored with the wrong
+`appeal_kind`, without a new download. The deploy runs that re-parse through
+`reclamos migrate` ([versioned data](../architecture.md#versioned-data)).
 
 The jobs run in whichever process claims them: the worker
 (`python -m reclamos_api.worker`) or `reclamos corpus crawl`. Only a crawl
-starts the retry of a failure. [Architecture](architecture.md#corpus-state)
+starts the retry of a failure. [Architecture](../architecture.md#corpus-state)
 lists the states of a resolution, of a listing window and of a job, who changes
 each, and who clears a failure.
 
@@ -123,10 +124,10 @@ resolution number follows `OS/JARU-`, the operator sits on an
 `Empresa distribuidora:` (or `Empresa:`) line, and the claim sits on `Materia:`.
 A JARU resolution often rules claim by claim in its resolutive section, so
 `mixto` is common; a `NULO`/`NULA`/`NULIDAD` verdict maps to `sin_efecto`, and
-`PROCEDENTE` maps to `fundado`. A resolutive can quote the ruling it overturns —
+`PROCEDENTE` maps to `fundado`. A resolutive can quote the ruling it overturns:
 `REVOCAR la Resolución ... que declaró INFUNDADO ... declararlo FUNDADO` reads
-`fundado` — while a verdict kept under `CONFIRMAR` still counts. When a `NULA`
-shares the file with a claim verdict, the claim verdict wins.
+`fundado`. A verdict kept under `CONFIRMAR` still counts. When a `NULA` shares
+the file with a claim verdict, the claim verdict wins.
 
 Not every JARU file is an appeal. A `queja` complains about the procedure
 itself, so it reads the kind from the `Materia:` line or the page summary, and a
@@ -139,11 +140,11 @@ and map to `sin_efecto`.
 
 Newer JARU formats print no `Empresa` line and call the company "la empresa
 distribuidora" throughout. For those, the operator comes from the party named
-after `contra`, or from the `Resolución impugnada` code — `GNLC-RES-*` is the
+after `contra`, or from the `Resolución impugnada` code. `GNLC-RES-*` is the
 first-instance resolution series of Gas Natural de Lima y Callao S.A., and the
 other prefixes in `IMPUGNADA_OPERATORS` work the same way. Only prefixes that
 the labeled rows confirm are mapped, and only the `impugnada` label itself
-counts — a code quoted for another case in the text or footnotes cannot name the
+counts. A code quoted for another case in the text or footnotes cannot name the
 operator. A queja with no labeled code names no operator and stays missing.
 
 The scan can damage any label, so two fields have a second source. The
@@ -184,19 +185,19 @@ no PDFs, no embeddings and no cards. The command refuses to write when a
 resolution that has a body, or a rule document, has no redacted text at the
 current version; run `reclamos corpus crawl` and `reclamos rules sync` first.
 
-- `resolutions.jsonl`: one row per resolution — `id`, `sector`, `page_url`,
+- `resolutions.jsonl`: one row per resolution with `id`, `sector`, `page_url`,
   `expediente`, `published_on`, `summary`, `pdf_url`, `pdf_sha256`, `pdf_bytes`,
   `page_count`, `ocr_pages`, `text_method`, the parsed fields (`number`,
   `resolved_on`, `operator`, `subject`, `claim_type`, `appeal_kind`, `outcome`,
   `is_precedent`) and `text`, the redacted body.
-- `passages.jsonl`: one row per chunk — `resolution_id`, `ordinal`, `section`,
-  `page_start`, `page_end`, `char_start`, `char_end` (offsets into the redacted
-  text) and `text`.
-- `rule_documents.jsonl`: one row per rule document — `slug`, `title`, `kind`,
-  `approved_by`, `text_date`, `pdf_url`, `pdf_sha256`, `visitor_searchable` and
-  `text`, the redacted body.
-- `rule_passages.jsonl`: one row per rule passage — `document_slug`, `ordinal`,
-  `label`, `text_source`, `text_date`, `pdf_url` and `text`.
+- `passages.jsonl`: one row per chunk with `resolution_id`, `ordinal`,
+  `section`, `page_start`, `page_end`, `char_start`, `char_end` (offsets into
+  the redacted text) and `text`.
+- `rule_documents.jsonl`: one row per rule document with `slug`, `title`,
+  `kind`, `approved_by`, `text_date`, `pdf_url`, `pdf_sha256`,
+  `visitor_searchable` and `text`, the redacted body.
+- `rule_passages.jsonl`: one row per rule passage with `document_slug`,
+  `ordinal`, `label`, `text_source`, `text_date`, `pdf_url` and `text`.
 
 ## Configuration
 

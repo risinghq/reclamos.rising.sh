@@ -109,7 +109,7 @@ _PORTAL_APPLICANT = re.compile(
 # The same line read by its shape: a mangled "DNI", the number, the label
 # "Nombre del solicitante" in one to four tokens and two to six capitalised words
 # that end the line. The next line is the address when it names a manzana, a
-# lote or the ", PROVINCIA - DISTRITO" tail; a word holding lower case at its
+# lote or the ", PROVINCIA - DISTRITO" tail. A word holding lower case at its
 # start is its mangled label.
 _NAME_WORD = r"[¡!]?[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ]*"
 _PORTAL_ROW = re.compile(
@@ -127,7 +127,7 @@ _PORTAL_TRACE = re.compile(
     re.MULTILINE,
 )
 # When OCR mangles the state word, the name is still the run of capitals that
-# ends the row. A trace row names its action in lower case; a payment row, whose
+# ends the row. A trace row names its action in lower case. A payment row, whose
 # capitals are the bank, has none.
 _PORTAL_TRACE_TAIL = re.compile(
     r"^(?=[^\n]*(?:\d|\s)(?:AM|PM)\b)(?=[^\n]*[a-záéíóúñ]{3})[^\n]*?[ \t]"

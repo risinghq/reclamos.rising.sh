@@ -53,7 +53,7 @@ _NOISE = r"[ \t]*(?:(?:[^\W_]{1,2}[ \t]+|[^\w\s]{1,3}[ \t]*)){0,3}"
 _DASHES = "\N{EN DASH}\N{EM DASH}"
 
 # Operators whose names scans often damage. A name that is close to one of
-# these takes the spelling here; any other name is kept as printed.
+# these takes the spelling here. Any other name is kept as printed.
 KNOWN_OPERATORS = (
     "AMERICA MOVIL PERU S.A.C.",
     "ENTEL PERU S.A.",
@@ -154,9 +154,9 @@ _PROCEDURAL_RULING = re.compile(
     r"|LEVANTA(?!MIENTO)\w*|EST[EÉ]SE)\b",
     re.IGNORECASE,
 )
-# The resolutive section anchors on `SE RESUELVE`/`POR LO TANTO`; when none
-# prints, the `Artículo 1` heading is the fallback — matched with its `.`/`-`
-# so a footnote's `Artículo 1162` cannot be the anchor.
+# The resolutive section anchors on `SE RESUELVE` or `POR LO TANTO`. When
+# neither prints, the `Artículo 1` heading is the anchor. It is matched with its
+# `.` or `-`, so a footnote's `Artículo 1162` cannot be the anchor.
 _ARTICLE_ONE = re.compile(r"art[íi]culo\s+1\s*[°º*”\"'“”]?\s*[.\-]", re.IGNORECASE)
 _ARTICLE_LINE = re.compile(r"^\s*art[íi]culo\b", re.IGNORECASE)
 _SIGNATURE = re.compile(r"^\s*(firmado|reg[íi]strese)", re.IGNORECASE)

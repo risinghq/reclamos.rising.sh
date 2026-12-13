@@ -2,7 +2,7 @@ terraform {
   required_version = ">= 1.14.0"
 
   # S3 bucket names are global, so each account passes its own bucket to
-  # terraform init; docs/operations.md gives the command.
+  # terraform init.
   backend "s3" {
     key          = "reclamos/terraform.tfstate"
     region       = "us-east-1"

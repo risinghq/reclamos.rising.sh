@@ -16,7 +16,7 @@ infra -> AWS ECS, RDS, S3, ECR, IAM
 `apps/api/src/reclamos_api/main.py` creates the FastAPI application and owns the
 `/health` route, which reports the commit the deployed image was built for.
 `ratelimit.py` limits how often one client may search; see
-[operations](operations.md#rate-limit). `db.py` owns the asyncpg startup
+[operations](docs/operations.md#rate-limit). `db.py` owns the asyncpg startup
 boundary, and `health.py` checks PostgreSQL and the rqueue jobs table
 separately.
 
@@ -32,42 +32,42 @@ declares each gob.pe collection with its sector, `site.py` crawls gob.pe,
 OCR, `redact.py` replaces identifying data in the text with fixed labels,
 `chunk.py` splits the redacted text into passages, `parse.py` reads each
 resolution, `jobs.py` runs those steps as rqueue jobs, and `stats.py` summarizes
-the result. `cli.py` exposes it as the `reclamos` command. [Corpus](corpus.md)
-describes the pipeline.
+the result. `cli.py` exposes it as the `reclamos` command.
+[Corpus](docs/corpus.md) describes the pipeline.
 
 `apps/api/src/reclamos_api/retrieval/` searches the chunks: `embedder.py` runs
 the embedding model, `search.py` ranks and fuses, and `api.py` is the
-`POST /search` route. [Retrieval](retrieval.md) describes the chunk model, the
-indexes and fusion.
+`POST /search` route. [Retrieval](docs/retrieval.md) describes the chunk model,
+the indexes and fusion.
 
 `apps/api/src/reclamos_api/llm/` calls the hosted language model offline:
 `client.py` holds the `LanguageModel` protocol and the Anthropic and OpenRouter
 clients, `spend.py` logs each call to `llm_calls` and refuses calls that could
 pass a spend limit, and `quotes.py` checks that a quote is in its text.
-[Model calls](llm.md) describes the limits.
+[Model calls](docs/llm.md) describes the limits.
 
 `apps/api/src/reclamos_api/cards/` writes one case card per resolution offline,
 through those spend limits: `card.py` builds the prompt and checks each quote
 against the body, `judge.py` reads each point against its quote, `repository.py`
-owns the `cards` table, and `commands.py` is `reclamos cards`. [Cards](cards.md)
-describes the check and the commands.
+owns the `cards` table, and `commands.py` is `reclamos cards`.
+[Cards](docs/cards.md) describes the check and the commands.
 
 `apps/api/src/reclamos_api/cases/` serves the visitor route: `find.py` groups
 the search results by resolution and attaches each served card, and `api.py` is
-`POST /cases`. No route calls a model. [Cases](cases.md) describes the threshold
-and the response.
+`POST /cases`. No route calls a model. [Cases](docs/cases.md) describes the
+threshold and the response.
 
 `apps/api/src/reclamos_api/outcomes/` counts how the tribunal decided every file
 since 2017, from OSIPTEL's open data: `source.py` reads the workbooks,
 `labels.py` maps their labels to concepts, `repository.py` loads the tables and
 the counts, `commands.py` is `reclamos outcomes load`, and `serve.py` gives
-`POST /cases` the `statistics` of each case's file. [Outcomes](outcomes.md)
+`POST /cases` the `statistics` of each case's file. [Outcomes](docs/outcomes.md)
 describes the source and the match.
 
 `apps/api/src/reclamos_api/rules/` indexes fixed legal sources apart from
 resolutions. `sources.py` owns the legal source inventory, `sync.py` downloads,
 extracts, consolidates and embeds it, and `find.py` returns the best current
-passages for `POST /cases`. [Rules](rules.md) describes the sources and
+passages for `POST /cases`. [Rules](docs/rules.md) describes the sources and
 consolidation.
 
 `apps/web/src/App.tsx` is the Spanish search page. It sends the visitor's
@@ -75,7 +75,8 @@ problem to `POST /cases` through `api.ts` and shows each case with
 `CaseCard.tsx`. `labels.ts` holds the Spanish names of claim types, outcomes and
 card fields. Vite builds it as a static client, and a Cloudflare Worker serves
 the bundle as assets. The page is built from GitButler's components in
-`packages/but-ui` and `packages/but-ui-react`; [Web](web.md) describes them.
+`packages/but-ui` and `packages/but-ui-react`; [Web](docs/web.md) describes
+them.
 
 `apps/web/src/Statistics.tsx` writes a case's outcome statistics inside its
 card, as Spanish sentences.
@@ -87,7 +88,7 @@ the regression gate's baseline rule. The package has no runtime dependency on
 the API or web app, so it can run in a clean Python environment.
 `apps/api/src/reclamos_api/evaluation/` runs the questions against a database
 through the same search code as `POST /search` and builds the gate's fixed
-index. [Evaluation](evaluation.md) describes the commands.
+index. [Evaluation](docs/evaluation.md) describes the commands.
 
 `infra/` defines the AWS deployment: an HTTPS application load balancer, ECS
 Fargate task definitions and services for the API and worker, PostgreSQL RDS, an
@@ -95,13 +96,13 @@ S3 PDF bucket, ECR, the IAM roles those services need, the OIDC role the deploy
 job assumes, and the API's DNS records on Cloudflare. Terraform uses an S3
 backend with native S3 locking; applying it is an operator action. The CI
 workflow deploys the API and the web app on `master`;
-[operations](operations.md) describes the pipeline.
+[operations](docs/operations.md) describes the pipeline.
 
 ## Corpus state
 
 `llm_calls` holds one row per language model call. `llm/spend.py` owns it: it
 inserts the row before the call and settles it after.
-[Model calls](llm.md#spend-limits) gives the rules.
+[Model calls](docs/llm.md#spend-limits) gives the rules.
 
 `rule_documents` holds each fixed legal source and `rule_passages` holds its
 current passages. The rules and resolution passages use the same
@@ -113,8 +114,9 @@ written by either. Jobs are queued by two kinds of actor:
 
 - The CLI starts work from the database. `crawl` queues a `corpus.discover` job
   for its date range and one job for the next stage of every unfinished
-  resolution. Nothing else reads the database to decide what to queue, so the
-  worker never starts a crawl by itself.
+  resolution. `migrate` queues the unfinished stages without a date range.
+  Nothing else reads the database to decide what to queue, so the worker never
+  starts a crawl by itself.
 - A running job queues what follows it, in whichever process runs it, worker or
   CLI. `corpus.discover` queues the first missing stage of each resolution it
   lists, or two smaller `corpus.discover` windows when the window is too big.
@@ -198,6 +200,25 @@ The API and the index must use one model. `POST /search` compares the model it
 embeds the query with to `embedding_model`, and answers 503 with both names when
 they differ, because the distances between vectors of two models mean nothing.
 `mode=text` does not embed, so it keeps answering.
+
+### Versioned data
+
+Five constants name the code that derived a stored row. A row written by another
+version is stale.
+
+| Constant           | Module             | Stale rows                                  | Rebuilt by                                    |
+| ------------------ | ------------------ | ------------------------------------------- | --------------------------------------------- |
+| `REDACTOR_VERSION` | `corpus/redact.py` | redacted resolutions, cards, rule documents | `corpus.redact`, `cards redact`, `rules sync` |
+| `PARSER_VERSION`   | `corpus/parse.py`  | parsed fields of a resolution               | `corpus.parse`                                |
+| `RULES_VERSION`    | `rules/sync.py`    | rule documents and their passages           | `rules sync`                                  |
+| `PROMPT_VERSIONS`  | `cards/card.py`    | cards, which stop being served              | `cards build`, which spends                   |
+| `JUDGE_VERSIONS`   | `cards/judge.py`   | card verdicts, which stop being served      | `cards judge`, which spends                   |
+
+`reclamos migrate` rebuilds the first three. It queues every unfinished stage,
+drains the queue, rebuilds the rule documents only when `rules.sync.stale` finds
+one built by other code, and re-redacts stale cards. It calls no language model,
+so it never rewrites a card. The deploy job runs it as a one-off worker task
+after each API release ([operations](docs/operations.md#pipeline)).
 
 ### Listing failure
 

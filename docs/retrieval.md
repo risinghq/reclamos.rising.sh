@@ -131,8 +131,8 @@ embedder again, so use it after a change of model. Both read the stored text.
 Like `crawl`, they also queue the next stage of every unfinished resolution, so
 a resolution that was never downloaded gets a download job, and gob.pe is
 requested for it. The deployed worker can keep running; the shared-state rules
-are in [Architecture](architecture.md#chunks-and-vectors). Search returns fewer
-results, or none, until the re-index has finished.
+are in [Architecture](../architecture.md#chunks-and-vectors). Search returns
+fewer results, or none, until the re-index has finished.
 
 ## Evaluation
 

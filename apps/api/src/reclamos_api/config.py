@@ -8,11 +8,11 @@ DEFAULT_JUDGE_MODEL = "claude-sonnet-5-5"
 DEFAULT_CARD_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 # What every process together may spend on language models in one Lima day.
 DEFAULT_DAILY_USD_CAP = 2.0
-# Set from the evaluation's refusal sweep; docs/cases.md gives the reason.
+# Set from the evaluation's refusal sweep in docs/cases.md.
 DEFAULT_REFUSAL_MIN_SIMILARITY = 0.84
 DEFAULT_RULES_MIN_SIMILARITY = 0.83
 DEFAULT_RULES_MIN_TEXT_RANK = 0.02
-# Searches one client address may send a minute; 0 turns the limit off.
+# Searches one client address may send a minute. 0 turns the limit off.
 DEFAULT_SEARCHES_PER_MINUTE = 30
 # The Vite dev server.
 DEFAULT_WEB_ORIGINS = ("http://localhost:5173",)

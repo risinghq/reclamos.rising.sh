@@ -22,7 +22,7 @@ from reclamos_api.llm.client import (
 
 Purpose = Literal["judge", "card"]
 
-# Any constant works; it only has to be the same in every process that spends.
+# Any constant works if every process that spends uses the same one.
 _SPEND_LOCK = 7_351_402
 
 # The day the cap counts is the calendar day in Lima.
