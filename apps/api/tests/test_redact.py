@@ -164,6 +164,27 @@ redact = Redactor.without_ner().redact
         ("escribir a carolina.aliaga66680 gmail.com hoy", "escribir a [CORREO] hoy"),
         ("con DNI07041028 y", "con DNI[DNI] y"),
         ("firmado FIR\n: . 07720411 hard", "firmado FIR\n: . [DNI] hard"),
+        # The FISE portal's applicant row, label mangled by OCR, then the
+        # address line that closes with the "Visualizar en el mapa" link.
+        (
+            "Documento DNI 40123456 (0) Nombre del $ rante ROSA ELENA PALMA QUISPE\n"
+            "Deección AV LOS ALAMOS MZ-B LT-4 | Visuslzar on el mapa |",
+            "Documento DNI [DNI] (0) Nombre del $ rante [NOMBRE]\n"
+            "Deección [DIRECCIÓN] | Visuslzar on el mapa |",
+        ),
+        (
+            "14 11032091 02 54 22 PM Programar instalación registaco ROSA PALMA",
+            "14 11032091 02 54 22 PM Programar instalación registaco [NOMBRE]",
+        ),
+        (
+            "Empresa Instaladora ANDRES TELLO RUIZ (DNI 40123456)",
+            "[NOMBRE] (DNI [DNI])",
+        ),
+        ("Usuario Tello Ruiz Andres con DNI 40123456", "[NOMBRE] con DNI [DNI]"),
+        (
+            "ubicado en la dirección Mz A lt. 12 Sector Las Lomas, se adjunta",
+            "ubicado en la dirección [DIRECCIÓN], se adjunta",
+        ),
     ],
 )
 def test_redacts(source: str, expected: str) -> None:
@@ -190,6 +211,9 @@ def test_redacts(source: str, expected: str) -> None:
         # A ddmmyyyy timestamp in a system log is not a DNI.
         "21082020 120004 PM Registrar finalización",
         "13 25057091 050128 PM Programar instalación",
+        # A payment row's capitals are the bank, not a person.
+        "23/3/24 1225 PM 217.0 BANCO DE CREDITO DEL PERU",
+        "reportada en el Mapa Energético",
         # A provider named in prose is not an address.
         "el dominio gmail.com",
         # Cue words inside ordinary prose are not staff cues: role words in
