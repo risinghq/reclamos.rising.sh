@@ -34,7 +34,7 @@ resource "aws_iam_role" "github_deploy" {
 }
 
 locals {
-  service_arn_prefix = "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.main.name}"
+  ecs_arn_prefix = "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}"
 }
 
 data "aws_iam_policy_document" "github_deploy" {
@@ -69,8 +69,31 @@ data "aws_iam_policy_document" "github_deploy" {
   }
 
   statement {
-    actions   = ["ecs:DescribeServices", "ecs:UpdateService"]
-    resources = [for name in ["api", "worker"] : "${local.service_arn_prefix}/${name}"]
+    actions = ["ecs:DescribeServices", "ecs:UpdateService"]
+    resources = [
+      for name in ["api", "worker"] :
+      "${local.ecs_arn_prefix}:service/${aws_ecs_cluster.main.name}/${name}"
+    ]
+  }
+
+  statement {
+    actions   = ["ecs:RunTask"]
+    resources = ["${local.ecs_arn_prefix}:task-definition/${var.project_name}-worker:*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.main.arn]
+    }
+  }
+
+  statement {
+    actions   = ["ecs:DescribeTasks"]
+    resources = ["${local.ecs_arn_prefix}:task/${aws_ecs_cluster.main.name}/*"]
+  }
+
+  statement {
+    actions   = ["logs:GetLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.api.arn}:log-stream:worker/*"]
   }
 
   statement {

@@ -166,6 +166,7 @@ jobs:
           docker build -f apps/api/Dockerfile -t "$IMAGE" .
           docker push "$IMAGE"
       - name: Roll the api and worker services
+        id: roll
         if: steps.api.outputs.api == 'true'
         env:
           IMAGE:
@@ -186,6 +187,7 @@ jobs:
             taskdef_arn=$(aws ecs register-task-definition \
               --cli-input-json file://new-taskdef.json \
               --query 'taskDefinition.taskDefinitionArn' --output text)
+            echo "${family#reclamos-}=$taskdef_arn" >> "$GITHUB_OUTPUT"
             aws ecs update-service \
               --cluster reclamos --service "${family#reclamos-}" \
               --task-definition "$taskdef_arn" \
@@ -206,6 +208,36 @@ jobs:
           done
           echo "API did not report commit $IMAGE_TAG within 10 minutes"
           exit 1
+      - name: Migrate the data older code derived
+        if: steps.api.outputs.api == 'true'
+        env:
+          TASKDEF: ${{ steps.roll.outputs.worker }}
+        run: |
+          network=$(aws ecs describe-services --cluster reclamos \
+            --services worker \
+            --query 'services[0].networkConfiguration' --output json)
+          task=$(aws ecs run-task --cluster reclamos --launch-type FARGATE \
+            --task-definition "$TASKDEF" --network-configuration "$network" \
+            --overrides '{"containerOverrides":[{"name":"worker","command":["reclamos","migrate"]}]}' \
+            --query 'tasks[0].taskArn' --output text)
+          echo "migration task $task"
+          for _ in $(seq 1 360); do
+            status=$(aws ecs describe-tasks --cluster reclamos --tasks "$task" \
+              --query 'tasks[0].lastStatus' --output text)
+            [ "$status" = STOPPED ] && break
+            case "$status" in
+              PROVISIONING|PENDING|ACTIVATING|RUNNING|DEACTIVATING|STOPPING) ;;
+              *) echo "migration task reports status $status"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          aws logs get-log-events --log-group-name /ecs/reclamos \
+            --log-stream-name "worker/worker/${task##*/}" \
+            --query 'events[].message' --output text || true
+          code=$(aws ecs describe-tasks --cluster reclamos --tasks "$task" \
+            --query 'tasks[0].containers[0].exitCode' --output text)
+          echo "migration task $status, exit code $code"
+          [ "$code" = 0 ]
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         if: steps.tip.outputs.current == 'true'
       - run: bun install --frozen-lockfile

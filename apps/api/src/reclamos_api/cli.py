@@ -32,6 +32,7 @@ from reclamos_api.llm.client import (
 from reclamos_api.outcomes import commands as outcome_commands
 from reclamos_api.outcomes.source import SourceError
 from reclamos_api.retrieval.embedder import Embedder, embedder_from_settings
+from reclamos_api.rules.sync import stale as rules_stale
 from reclamos_api.rules.sync import sync as sync_rules
 
 FIRST_PUBLISHED = date(2003, 1, 1)
@@ -202,6 +203,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--zip", type=Path, default=None, help="read this zip instead of downloading it"
     )
 
+    migrating = commands.add_parser(
+        "migrate",
+        help="rebuild what an older parser, redactor or rules version derived",
+    )
+    migrating.add_argument("--concurrency", type=int, default=4)
+
     rules = commands.add_parser("rules", help="download and index binding rules")
     rules.add_subparsers(dest="action", required=True).add_parser(
         "sync", help="download, consolidate and embed the current legal text"
@@ -275,6 +282,44 @@ async def crawl(
             await asyncio.sleep(1)
 
 
+async def rules(
+    settings: Settings, embedder: Embedder, *, only_stale: bool = False
+) -> dict[str, int]:
+    async with database_pool(
+        settings.database_url, queue_schema=settings.queue_schema
+    ) as pool:
+        if only_stale:
+            async with pool.acquire() as connection:
+                if not await rules_stale(connection):
+                    return {}
+        return await sync_rules(
+            pool,
+            store_from_settings(settings),
+            embedder,
+            redactor_from_settings(settings),
+        )
+
+
+async def migrate(
+    settings: Settings, fetcher: Fetcher, embedder: Embedder, *, concurrency: int
+) -> str:
+    """Bring the data that versioned code derived up to this build: resolutions
+    of an older parser or redactor, rule documents of an older build, and cards
+    of an older redactor. The deploy runs it after each release."""
+    try:
+        await crawl(settings, fetcher, embedder, window=None, concurrency=concurrency)
+    finally:
+        await fetcher.aclose()
+    synced = await rules(settings, embedder, only_stale=True)
+    return "\n".join(
+        [
+            f"rule passages rebuilt: {sum(synced.values())}",
+            await card_commands.redact(settings),
+            await stats(settings),
+        ]
+    )
+
+
 async def stats(settings: Settings) -> str:
     async with database_pool(
         settings.database_url, queue_schema=settings.queue_schema
@@ -307,16 +352,15 @@ async def run(
     if arguments.command == "outcomes":
         return await outcome_commands.load(settings, arguments.zip)
     if arguments.command == "rules":
-        async with database_pool(
-            settings.database_url, queue_schema=settings.queue_schema
-        ) as pool:
-            counts = await sync_rules(
-                pool,
-                store_from_settings(settings),
-                embedder or embedder_from_settings(settings),
-                redactor_from_settings(settings),
-            )
+        counts = await rules(settings, embedder or embedder_from_settings(settings))
         return "\n".join(f"{slug}: {count}" for slug, count in counts.items())
+    if arguments.command == "migrate":
+        return await migrate(
+            settings,
+            fetcher or Fetcher.create(),
+            embedder or embedder_from_settings(settings),
+            concurrency=arguments.concurrency,
+        )
     if arguments.action in ("crawl", "reindex"):
         fetcher = fetcher or Fetcher.create()
         embedder = embedder or embedder_from_settings(settings)
