@@ -21,7 +21,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-REDACTOR_VERSION = "16"
+REDACTOR_VERSION = "17"
 DEFAULT_NER_MODEL = "es_core_news_sm"
 
 LABELS = {
@@ -64,12 +64,78 @@ _IDENTIFIED = re.compile(
 )
 # A digital-signature stamp carries the signer's DNI after "FIR".
 _SIGNER_ID = re.compile(r"\bFIR\W{0,6}(\d{8})\b")
+# Cálidda's FISE portal screenshots print the applicant's document, name and
+# address as labelled lines. OCR mangles every label ("sobctante", "hombre",
+# "Doección", "ONI"), so each label is matched by its shape: the applicant
+# word starts "so", and the address line is the one right after the name.
+_PORTAL_DOCUMENT = re.compile(
+    r"(?:ent\w{0,10}ci\w{0,3}n|\bDoc\w{4,8})\b[^\n]{0,30}?\b[DO0][A-Z]{1,3}[ \t]*"
+    r"([\dIlO]\d{7,8})(?!\d)"
+)
+# The address line ends with the portal's "Visualizar en el mapa" link. OCR
+# keeps the link's first letter, a V or a W.
+_PORTAL_MAP_ADDRESS = re.compile(
+    r"^\W{0,2}(?:\w*ión\.?[ \t]+)?([^\n|]*[^\s|])[ \t]*\|?[ \t]*"
+    r"[VW]\w{3,9}\s+\w{2}\s+\w{2}\s+mapa",
+    re.MULTILINE | re.IGNORECASE,
+)
+# A line naming a manzana and a lote is a home address. A lower-case word
+# before it is a mangled "Dirección". OCR glues the manzana to its neighbours
+# ("S/N_MZE2", "Mz- R").
+_PORTAL_LOT_ADDRESS = re.compile(
+    r"^\W{0,3}(?:\w*[a-záéíóúñ]\w*\.?[ \t]+)?"
+    r"([A-Z0-9][^\n|]*?(?<![A-Za-z])[Mm][ZzI2](?![a-z])[^\n|]{0,8}?"
+    r"(?<![A-Za-z])[Ll][Tt7](?![a-z])[^\n|]*[^\s|])",
+    re.MULTILINE,
+)
+# An installer registered as a person prints its owner's name and document.
+_PORTAL_INSTALLER = re.compile(
+    r"\bEn?\w{0,2}resa\s+[Ii]n\w{4,12}\s+([^\n(|]*[^\s(|])\s*\((?:DNI|CE)\b"
+)
+# Two to seven capitalised words right before a DNI are its holder's name:
+# "MARIBEL GUERRERO DE CAMACHO DNI", "Criollo Molina Rigoberto con DNI".
+_NAME_BEFORE_DNI = re.compile(
+    r"((?:[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ]*[ \t]+){1,6}[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ]*)"
+    r"[ \t]*,?[ \t]*\(?[ \t]*(?:identificad[oa][ \t]+)?(?:con[ \t]+)?DNI\b"
+)
+_PORTAL_APPLICANT = re.compile(
+    r"\b(?:[NnHhM]\w{0,2}mbr[ea]|N\w{2}br[ea])\s+[dG]\w{0,2}\s+so\w{3,10}[ \t]+"
+    r"([^\n|]*[^\s|])(?:[ \t]*\n\W{0,2}D\w{2,9}\.?[ \t]+([^\n|]*[^\s|]))?"
+)
+# The same line read by its shape: a mangled "DNI", the number, the label
+# "Nombre del solicitante" in one to four tokens and two to six capitalised words
+# that end the line. The next line is the address when it names a manzana, a
+# lote or the ", PROVINCIA - DISTRITO" tail; a word holding lower case at its
+# start is its mangled label.
+_NAME_WORD = r"[¡!]?[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ]*"
+_PORTAL_ROW = re.compile(
+    r"\b[DO0]\w{0,3}[ \t-]*[\dIlO]\d{7,8}(?!\d)(?:[ \t]+\S+){1,5}?[ \t]+"
+    rf"((?:{_NAME_WORD}[ \t]+){{1,6}}{_NAME_WORD})[ \t|]*$"
+    r"(?:\n\W{0,3}(?:\w*[a-záéíóúñ]\w*\.?[ \t]+)?"
+    r"([^\n|]*?(?:\bM[ZI2]|\bL[T7]|,[ \t]*[A-Z]{4,}[ \t]*[-»])[^\n|]*[^\s|]))?",
+    re.MULTILINE,
+)
+# A row of the portal's trace table ends with the person who made the step,
+# after a state word such as "registrada" or "observado".
+_PORTAL_TRACE = re.compile(
+    r"^(?=[^\n]*(?:\d|\s)(?:AM|PM)\b)[^\n]*\b\w+(?:ad[oa]?|id[oa]|ade|ac[oa])[:.]?[ \t]+"
+    r"([A-ZÁÉÍÓÚÑ][^\n]*[^\s])",
+    re.MULTILINE,
+)
+# When OCR mangles the state word, the name is still the run of capitals that
+# ends the row. A trace row names its action in lower case; a payment row, whose
+# capitals are the bank, has none.
+_PORTAL_TRACE_TAIL = re.compile(
+    r"^(?=[^\n]*(?:\d|\s)(?:AM|PM)\b)(?=[^\n]*[a-záéíóúñ]{3})[^\n]*?[ \t]"
+    r"((?:[A-ZÁÉÍÓÚÑ]{2,}[ \t]+){2,5}[A-ZÁÉÍÓÚÑ]{2,}[^\n]{0,4})$",
+    re.MULTILINE,
+)
 # A table row puts a DNI, sometimes an account number, then the holder's name
 # on one line, with no label.
 _ID_TOKEN = r"(?:[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+|[A-ZÁÉÍÓÚÑ]{2,})"
 _ID_THEN_NAME = re.compile(
     r"(?<![\d./-])(\d{8})(?![\d/-])[ \t]*(?:\d{6,12}[ \t]+)?[\[(|_]?[ \t]*"
-    rf"({_ID_TOKEN}(?:[ \t]+{_ID_TOKEN}){{1,4}})"
+    rf"({_ID_TOKEN}(?:[ \t]+{_ID_TOKEN}){{1,7}})"
 )
 # An eight-digit run that reads as ddmmyyyy is a date in a system log.
 _DATE_DIGITS = re.compile(r"(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d\d")
@@ -117,14 +183,16 @@ _CODE = re.compile(
 )
 
 # A private address is a street word, then the street name and its number. The
-# abbreviation dot sits outside the word match so "Jr." and "Av." fire; the
-# span ends at a comma (before the district), a sentence end or a line break.
+# abbreviation dot sits outside the word match so "Jr." and "Av." fire, and a dot
+# before a number ("Mz A lt. 12") stays inside the span. The span ends at a comma
+# (before the district), a sentence end or a line break.
 _ADDRESS = re.compile(
     r"(?i:avenida|av|jir[oó]n|jr|calle|ca|pasaje|psje|mz|manzana|lote|lt|"
     r"dpto|departamento|interior|int|urbanizaci[oó]n|urb|"
     r"asentamiento\s+humano|aa\.?\s?hh\.?|sector|cuadra|prolongaci[oó]n|"
     r"carretera|km)\.?\s+"
-    r"(?=[A-Z0-9ÁÉÍÓÚÑ][^\n,.;()]*\d)[A-Z0-9ÁÉÍÓÚÑ][^\n,.;()]*"
+    r"(?=[A-Z0-9ÁÉÍÓÚÑ](?:[^\n,.;()]|\.(?=[ \t]*\d))*\d)"
+    r"[A-Z0-9ÁÉÍÓÚÑ](?:[^\n,.;()]|\.(?=[ \t]*\d))*"
 )
 _ADDRESS_LEAD = re.compile(
     r"(?:domicilio(?:\s+(?:real|procesal|legal))?|direcci[oó]n|residencia)\s+"
@@ -134,7 +202,7 @@ _ADDRESS_LEAD = re.compile(
     r"(?:,?\s*(?:es|se\s*(?:ñala|encuentra|ubica)?|consignad?[oa]?|"
     r"declarad?[oa]?|ubicad?[oa]|sitad?[oa]|domiciliad?[oa])\s*(?:es|en|que)?\s*|"
     r"\b(?:en|es)\s+)"
-    r"|(?:el|la|en)\s+)",
+    r"|(?:el|la|en)\s+|)",
     re.IGNORECASE,
 )
 # A header line "Domicilio procesal: ..." holds an address of any shape, so the
@@ -653,6 +721,7 @@ def _regex_spans(text: str) -> list[_Span]:
         (_DOCUMENT, "dni"),
         (_IDENTIFIED, "dni"),
         (_SIGNER_ID, "dni"),
+        (_PORTAL_DOCUMENT, "dni"),
         (_PHONE, "telefono"),
         (_MOBILE, "telefono"),
         (_CODE, "codigo"),
@@ -666,6 +735,23 @@ def _regex_spans(text: str) -> list[_Span]:
     for match in _ADDRESS_FIELD.finditer(text):
         if not _PUBLIC_ADDRESS.search(match.group(1)):
             spans.append(_Span(match.start(1), match.end(1), "direccion"))
+    for match in _PORTAL_APPLICANT.finditer(text):
+        spans.append(_Span(match.start(1), match.end(1), "nombre"))
+        if match.group(2) is not None:
+            spans.append(_Span(match.start(2), match.end(2), "direccion"))
+    for match in _PORTAL_ROW.finditer(text):
+        spans.append(_Span(match.start(1), match.end(1), "nombre"))
+        if match.group(2) is not None:
+            spans.append(_Span(match.start(2), match.end(2), "direccion"))
+    for pattern in (_PORTAL_TRACE, _PORTAL_TRACE_TAIL):
+        for match in pattern.finditer(text):
+            spans.append(_Span(match.start(1), match.end(1), "nombre"))
+    for pattern in (_PORTAL_MAP_ADDRESS, _PORTAL_LOT_ADDRESS):
+        for match in pattern.finditer(text):
+            spans.append(_Span(match.start(1), match.end(1), "direccion"))
+    for pattern in (_PORTAL_INSTALLER, _NAME_BEFORE_DNI):
+        for match in pattern.finditer(text):
+            spans.append(_Span(match.start(1), match.end(1), "nombre"))
     return spans
 
 
