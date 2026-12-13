@@ -7,7 +7,7 @@
     "packages/but-ui-react"
   ],
   "devDependencies": {
-    "oxfmt": "^0.79.0",
-    "oxlint": "^1.94.0"
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0"
   }
 }
