@@ -163,6 +163,21 @@ redact = Redactor.without_ner().redact
         ),
         ("escribir a carolina.aliaga66680 gmail.com hoy", "escribir a [CORREO] hoy"),
         ("con DNI07041028 y", "con DNI[DNI] y"),
+        # OCR misreads of the DNI label.
+        ("raro DNIT40123456 Nombre", "raro DNIT[DNI] Nombre"),
+        (
+            "identificada con DINI N* 40123456, según",
+            "identificada con DINI N* [DNI], según",
+        ),
+        (
+            "identificada con DNL N* 40123456 a quien",
+            "identificada con DNL N* [DNI] a quien",
+        ),
+        ("facturación. DNI: CO 40123456 paid", "facturación. DNI: CO [DNI] paid"),
+        (
+            "representada por la señorita\nROSA ELENA PALMA QUISPE de Nacionalidad peruana",
+            "representada por la señorita\n[NOMBRE] de Nacionalidad peruana",
+        ),
         ("firmado FIR\n: . 07720411 hard", "firmado FIR\n: . [DNI] hard"),
         # The FISE portal's applicant row, label mangled by OCR, then the
         # address line that closes with the "Visualizar en el mapa" link.

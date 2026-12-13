@@ -21,7 +21,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-REDACTOR_VERSION = "17"
+REDACTOR_VERSION = "18"
 DEFAULT_NER_MODEL = "es_core_news_sm"
 
 LABELS = {
@@ -46,20 +46,24 @@ _OCR_EMAIL = re.compile(
     r"|[\w.+-]+[(\[{][WQ@]\s?[\w-]+(?:\.[\w-]+)+"
 )
 
+# OCR reads "DNI" as "DINI", "DNL" or "DN1".
 _DOCUMENT_LABELS = (
-    r"(?:D\.?\s?N\.?\s?I\.?|C\.?\s?E\.?|d\w{0,4}umento\s+(?:nacional\s+)?(?:de\s+)?identidad|"
+    r"(?:\bD\.?\s?I?N\.?\s?[IL1]\.?|C\.?\s?E\.?|d\w{0,4}umento\s+(?:nacional\s+)?(?:de\s+)?identidad|"
     r"identidad|"
     r"pasaporte|libreta\s+(?:electoral|militar)|carnet\s+de\s+extranjer[ií]a)"
 )
-# OCR sometimes glues the number to "DNI" with no separator.
+# Between the label and the number OCR leaves punctuation and up to two stray
+# letters ("DNI: CO 07059151").
+_DOCUMENT_GAP = r"[\s,°ºNnro.:*#?«»\"'“”\[(\-]*?(?:\b[A-Z]{1,2}[ .:]+)?"
+# OCR sometimes glues the number to "DNI", with or without a stray letter.
 _DOCUMENT = re.compile(
-    rf"(?:{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\[(\-]*?\b|\bDNI(?=\d))"
+    rf"(?:{_DOCUMENT_LABELS}\b{_DOCUMENT_GAP}\b|\bDI?N[IL1][A-Z]?(?=\d))"
     r"(\d[\d .-]{5,14}\d)\b",
     re.IGNORECASE,
 )
 _IDENTIFIED = re.compile(
     r"identificad[oa]s?\s+(?:debidamente\s+)?con\s+"
-    rf"(?:{_DOCUMENT_LABELS}\b[\s,°ºNnro.:*#?«»\"'“”\[(\-]*?)?(\d[\d .-]{{5,14}}\d)\b",
+    rf"(?:{_DOCUMENT_LABELS}\b{_DOCUMENT_GAP})?(\d[\d .-]{{5,14}}\d)\b",
     re.IGNORECASE,
 )
 # A digital-signature stamp carries the signer's DNI after "FIR".
@@ -650,7 +654,7 @@ _STAFF_NAME = re.compile(
     re.MULTILINE,
 )
 _ALLCAPS_NAME = re.compile(
-    r"\b(?:[Ll]a\s+[Ss]eñora|[Ee]l\s+[Ss]eñor|[Ss]eñora|[Ss]eñor|[Dd]oña|[Dd]on)\s+"
+    r"\b(?:[Ll]a\s+[Ss]eñora|[Ee]l\s+[Ss]eñor|[Ss]eñorita|[Ss]eñora|[Ss]eñor|[Dd]oña|[Dd]on)\s+"
     r"([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑa-záéíóúñü]+(?:\s+[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑa-záéíóúñü]+){1,4})"
 )
 
