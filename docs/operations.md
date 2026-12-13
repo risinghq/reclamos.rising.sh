@@ -35,12 +35,18 @@ API needs no key. Keep the keys in a gitignored `.env` with mode 600.
 `DAILY_USD_CAP` bounds what every process sharing the database spends in a Lima
 day, and `llm_calls` records each call ([model calls](llm.md#spend-limits)).
 
-The database is disposable. The API applies its one application schema file on
-startup and owns rqueue schema setup. There are no project migrations: when
-`schema.sql` changes, recreate the database with `docker compose down -v`. The
-worker waits for that queue schema for up to 30 seconds before exiting if the
-API has not made it ready. The worker keeps PDFs in the `pdfs` volume; the
-deployed worker keeps them in the S3 bucket.
+The API applies `schema.sql` on startup and owns rqueue schema setup. Every
+statement in the file can run again. The file describes the desired schema. A
+new column goes into its `CREATE TABLE` and, until one deploy has applied it,
+also into an `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`. The next schema change
+folds that `ALTER` away. A schema change reaches the deployed database on the
+next API start and keeps its rows. Code that changes what a stored row should
+hold bumps a version, and `reclamos migrate` rebuilds the stale rows
+([versioned data](../architecture.md#versioned-data)). A local database holds
+nothing that a crawl cannot rebuild. The worker waits for the queue schema for
+up to 30 seconds before exiting if the API has not made it ready. The worker
+keeps PDFs in the `pdfs` volume; the deployed worker keeps them in the S3
+bucket.
 
 ## Checks
 
@@ -140,7 +146,15 @@ otherwise it skips build, push and roll. When it deploys, it builds
 `reclamos-api` and `reclamos-worker` task definitions with that image and tag as
 `COMMIT_SHA`, updates both services, and waits until
 `https://api.reclamos.rising.sh/health` reports the commit. ECR keeps the last
-ten images; each carries the ~1.7 GB embedding model.
+ten images. Each carries the ~1.7 GB embedding model.
+
+After a release the job starts the new worker revision once as a Fargate task
+running `reclamos migrate`, in the worker service's network. It waits until the
+task stops, prints its log, and fails when the exit code is not 0. The worker
+service runs `worker_count` tasks, 0 by default, so the release cannot rely on a
+running worker to migrate. The task lists no new resolutions. It drains the
+stages a stale version or an interrupted crawl left unfinished, so it can run
+long after a crawl stopped midway.
 
 The job assumes `aws_iam_role.github_deploy` through GitHub's OIDC provider,
 which trusts only this repository's `master` branch. One `terraform apply`
@@ -163,7 +177,10 @@ gh variable set AWS_DEPLOY_ROLE_ARN \
 The services ignore `task_definition` on apply: the pipeline owns which revision
 each service runs, so a later `terraform apply` never rolls a service back to
 `api_image_tag`. The job re-registers the latest revision of each family, so
-changes to the containers in `infra/ecs.tf` reach the next deploy.
+changes to the containers in `infra/ecs.tf` reach the next deploy. A plan whose
+`api_image_tag` differs from the image Terraform last wrote replaces both task
+definitions. That replacement adds a revision and leaves the services running
+theirs. Apply one resource with `-target` to keep a plan to the change at hand.
 
 To redeploy a commit without a push, run the workflow by hand:
 
@@ -171,11 +188,11 @@ To redeploy a commit without a push, run the workflow by hand:
 gh workflow run ci.yml --ref master
 ```
 
-The run checks the commit again, then deploys the web app and — when the
-deployed commit is missing, is not an ancestor of it, or differs from it on an
-image path — the API too. To deploy outside the workflow, run the build, push
-and service-roll commands of the `deploy` job in `.github/workflows/ci.yml`
-under an AWS session with the same rights.
+The run checks the commit again and deploys the web app. It deploys the API too
+when the deployed commit is missing, is not an ancestor of it, or differs from
+it on an image path. To deploy outside the workflow, run the build, push and
+service-roll commands of the `deploy` job in `.github/workflows/ci.yml` under an
+AWS session with the same rights.
 
 ## Web deploy
 

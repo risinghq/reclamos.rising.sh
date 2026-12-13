@@ -215,8 +215,8 @@ informar a Osinergmin y al usuario el cumplimiento de lo dispuesto.
 
 # The operator the card reads from each seeded JARU body, by the last two
 # digits of its expediente. Each names the company its Concesionaria line
-# gives — as a trade name, an acronym or another legal form — except the
-# generic "empresa distribuidora", which is a real disagreement.
+# gives, as a trade name, an acronym or another legal form. The generic
+# "empresa distribuidora" is the exception, and a real disagreement.
 OPERATOR_READINGS = {
     "02": "Gas Natural de Lima y Callao S.A. - Cálidda",
     "03": "Gas Natural de Lima y Callao S.A. — Cálidda",

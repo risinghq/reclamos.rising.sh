@@ -108,7 +108,7 @@ resource "aws_ecs_service" "api" {
 
   depends_on = [aws_lb_listener.api]
 
-  # The deploy pipeline moves the service to each new image; an apply must not
+  # The deploy pipeline moves the service to each new image. An apply must not
   # roll it back to api_image_tag.
   lifecycle {
     ignore_changes = [task_definition]
@@ -167,7 +167,7 @@ resource "aws_ecs_service" "worker" {
   desired_count   = var.worker_count
   launch_type     = "FARGATE"
 
-  # The deploy pipeline moves the service to each new image; an apply must not
+  # The deploy pipeline moves the service to each new image. An apply must not
   # roll it back to api_image_tag.
   lifecycle {
     ignore_changes = [task_definition]

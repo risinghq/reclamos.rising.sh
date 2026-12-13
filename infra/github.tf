@@ -1,8 +1,5 @@
 data "aws_caller_identity" "current" {}
 
-# GitHub Actions assumes this role through the account's OIDC provider, which
-# the pipeline documents in docs/operations.md. If the provider already exists
-# in the account, import it instead of creating a second one.
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
@@ -59,7 +56,7 @@ data "aws_iam_policy_document" "github_deploy" {
     resources = [aws_ecr_repository.api.arn]
   }
 
-  # Task definitions accept no resource scope; the services do.
+  # Task definition actions accept no resource scope. The service actions do.
   statement {
     actions = [
       "ecs:RegisterTaskDefinition",

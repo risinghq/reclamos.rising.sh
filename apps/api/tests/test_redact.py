@@ -33,14 +33,14 @@ redact = Redactor.without_ner().redact
             "la señorita Vanessa de fecha 01.12.2025",
             "la señorita [NOMBRE] de fecha 01.12.2025",
         ),
-        # A call-centre adviser introducing themself is a private person;
-        # the operator name after "de" stays.
+        # A call-centre adviser introducing themself is a private person. The
+        # operator name after "de" stays.
         (
             "Asesor: señor José, Jovani Gonzales de Win.",
             "Asesor: señor [NOMBRE], [NOMBRE] de Win.",
         ),
-        # Staff names after a role cue, a header or a greeting — the cue
-        # reaches the name across OCR noise and an intervening qualifier.
+        # Staff names after a role cue, a header or a greeting. The cue reaches
+        # the name across OCR noise and an intervening qualifier.
         (
             "ejecutivo de atención empresarial Michael MW informó",
             "ejecutivo de atención empresarial [NOMBRE] informó",
@@ -116,7 +116,7 @@ redact = Redactor.without_ner().redact
             "Mediante la web de la empresa, el número [TELÉFONO]",
         ),
         ("a jort30@hotmail.com", "a [CORREO]"),
-        # OCR misreads "@" and the dot; the address is still an address.
+        # OCR misreads "@" and the dot, and the address is still an address.
         ("correo la.casa.verde(Wgmail.com y", "correo [CORREO] y"),
         ("correo ana57peQyahoo.com y", "correo [CORREO] y"),
         ("correo [rquispehWgmail com", "correo [[CORREO]"),
@@ -126,7 +126,7 @@ redact = Redactor.without_ner().redact
             "A SU CORREO O AL WHATSAPP 987123456",
             "A SU CORREO O AL WHATSAPP [TELÉFONO]",
         ),
-        # A signer's name is public record; the DNI in the stamp is not.
+        # A signer's name is public record. The DNI in the stamp is private.
         (
             "Firmado digitalmente por PEREZ ROJAS JUAN CARLOS FIR . 07712345 hard",
             "Firmado digitalmente por PEREZ ROJAS JUAN CARLOS FIR . [DNI] hard",

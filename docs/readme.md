@@ -1,6 +1,7 @@
 # Manual
 
-1. [Architecture](architecture.md) maps the repository and runtime boundaries.
+1. [Architecture](../architecture.md) maps the repository and runtime
+   boundaries.
 2. [Corpus](corpus.md) describes how TRASU resolutions are crawled, read, and
    counted.
 3. [Retrieval](retrieval.md) describes the chunk model, the indexes, rank fusion
@@ -22,5 +23,5 @@
 11. [Operations](operations.md) covers local services, checks, and deployment
     verification.
 
-The root [README](../README.md) is the quick start for readers who want to run
+The root [readme](../readme.md) is the quick start for readers who want to run
 the project.
