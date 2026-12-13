@@ -2,7 +2,9 @@
 
 Every text field is the redacted text: resolutions come from `redacted_body`,
 rule documents from their own `redacted_body`, passages from `chunks` and
-`rule_passages`, which are built from redacted text. No PDFs, no embeddings
+`rule_passages`, which are built from redacted text. The parser cuts
+`subject` from the raw body, so the export passes it through the regex
+redactor. No PDFs, no embeddings
 and no cards. Skipped listing entries (Osinergmin's Cuerpos Colegiados, TSC
 and other non-JARU numbers) are not user-complaint resolutions and stay out. The export refuses to write when a resolution that has a body,
 or a rule document, has no redacted text at the current redactor version.
@@ -14,8 +16,10 @@ from pathlib import Path
 from typing import Any
 
 from reclamos_api.config import Settings
-from reclamos_api.corpus.redact import REDACTOR_VERSION
+from reclamos_api.corpus.redact import REDACTOR_VERSION, Redactor
 from reclamos_api.db import database_pool
+
+_SUBJECT_REDACTOR = Redactor.without_ner()
 
 
 class ExportError(Exception):
@@ -129,7 +133,7 @@ def _resolution(row: Any) -> dict[str, Any]:
         "number": row["number"],
         "resolved_on": _date(row["resolved_on"]),
         "operator": row["operator"],
-        "subject": row["subject"],
+        "subject": _SUBJECT_REDACTOR.redact(row["subject"]),
         "claim_type": row["claim_type"],
         "appeal_kind": row["appeal_kind"],
         "outcome": row["outcome"],

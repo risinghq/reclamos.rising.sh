@@ -200,6 +200,10 @@ redact = Redactor.without_ner().redact
             "ubicado en la dirección Mz A lt. 12 Sector Las Lomas, se adjunta",
             "ubicado en la dirección [DIRECCIÓN], se adjunta",
         ),
+        # Old fixed-line resolutions name the line after "servicio".
+        ("del servicio 431-3777; facturación", "del servicio [TELÉFONO]; facturación"),
+        ("al servicio N* o 351-3077, por", "al servicio N* o [TELÉFONO], por"),
+        ("NUMERO DE RECLAMO : BRF 6581898", "NUMERO DE RECLAMO : [CÓDIGO]"),
     ],
 )
 def test_redacts(source: str, expected: str) -> None:
@@ -247,6 +251,8 @@ def test_redacts(source: str, expected: str) -> None:
         "desde el Plan Claro Max 119",
         "RECLAMANTE :\nSERVICIO TELEFÓNICO ; SOS",
         "otras empresas operadoras de la ciudad de Máncora",
+        # A claim label followed by prose carries no code.
+        "el reclamo no se registraron cortes o averías",
     ],
 )
 def test_keeps(source: str) -> None:

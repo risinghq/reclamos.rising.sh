@@ -21,7 +21,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-REDACTOR_VERSION = "18"
+REDACTOR_VERSION = "19"
 DEFAULT_NER_MODEL = "es_core_news_sm"
 
 LABELS = {
@@ -161,6 +161,11 @@ _MOBILE = re.compile(
     r"(?<![\d./-])(9\d{8}|0?\d{2,3}[ -]9\d{8}|\(\d{2,3}\)\s*9\d{8}|"
     r"9\d{2}[ -]\d{3}[ -]\d{3}|9\d{2}-\d{6})(?![\d/-])"
 )
+# Old fixed-line resolutions name the line as "el servicio 431-3777": a
+# seven-digit Lima number. Service requests and budgets carry longer numbers.
+_SERVICE_LINE = re.compile(
+    r"\bservicio\s+(?:N\W{0,3}\s*(?:o\s+)?)?(\d{3}-?\d{4})(?![\d-])", re.IGNORECASE
+)
 # The operator's published service channels keep their numbers: WhatsApp,
 # call-center and office lines are public record, not a complainant's line.
 # A number is kept only when a channel label sits directly before it. A
@@ -181,8 +186,10 @@ _CODE_LABELS = (
     r"n[uú]meros?\s+CID|"
     r"(?:reclamos?|solicitud(?:es)?|pedidos?)\s+(?:con\s+)?n[°ºro.*?\"'“”«»-]*"
 )
+# A code carries a digit within its reach, so "reclamo no se registraron" is
+# prose and stays.
 _CODE = re.compile(
-    rf"(?:{_CODE_LABELS})\b[\s,°ºNnro.:*#?«»\"'“”\-]*?\b([A-Z0-9][A-Z0-9 ./-]{{4,24}}[A-Z0-9])\b",
+    rf"(?:{_CODE_LABELS})\b[\s,°ºNnro.:*#?«»\"'“”\-]*?\b(?=[A-Z ./-]{{0,24}}\d)([A-Z0-9][A-Z0-9 ./-]{{4,24}}[A-Z0-9])\b",
     re.IGNORECASE,
 )
 
@@ -728,6 +735,7 @@ def _regex_spans(text: str) -> list[_Span]:
         (_PORTAL_DOCUMENT, "dni"),
         (_PHONE, "telefono"),
         (_MOBILE, "telefono"),
+        (_SERVICE_LINE, "telefono"),
         (_CODE, "codigo"),
     ):
         spans += _group_spans(pattern, text, label)
