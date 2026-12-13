@@ -627,6 +627,31 @@ def _build_hash(source: RuleSource, dependencies: Sequence[RuleSource]) -> str:
     ).hexdigest()
 
 
+async def stale(connection: Any, sources: Sequence[RuleSource] = SOURCES) -> bool:
+    """Whether a stored rule document was built by other code than this one: a
+    missing row, another redactor or another rules version. A changed upstream
+    PDF is not detected here; only `sync` downloads it."""
+    stored = {
+        row["slug"]: row
+        for row in await connection.fetch(
+            "SELECT slug, redactor_version, source_sha256, build_sha256"
+            " FROM rule_documents"
+        )
+    }
+    for source in sources:
+        row = stored.get(source.slug)
+        if row is None or row["redactor_version"] != REDACTOR_VERSION:
+            return True
+        if row["source_sha256"] != _build_hash(source, [source]):
+            return True
+        dependencies = [source]
+        if source.kind != "modificatoria":
+            dependencies += [item for item in sources if item.base_slug == source.slug]
+        if row["build_sha256"] != _build_hash(source, dependencies):
+            return True
+    return False
+
+
 async def sync(
     pool: Any,
     store: ObjectStore,

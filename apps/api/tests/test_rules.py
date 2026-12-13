@@ -14,6 +14,7 @@ from reclamos_api.rules.sync import (
     consolidate,
     split_document,
     split_parts,
+    stale,
     sync,
 )
 from textpdf import text_pdf
@@ -391,6 +392,8 @@ def test_rules_sync_consolidates_and_embeds_current_articles(
     async def run() -> tuple[dict[str, int], list[Any], int]:
         async with database_pool(database_url, queue_schema="task_queue") as pool:
             embedder = HashingEmbedder()
+            async with pool.acquire() as connection:
+                assert await stale(connection, (BASE, AMENDMENT))
             counts = await sync(
                 pool,
                 LocalStore(tmp_path / "pdfs"),
@@ -409,6 +412,12 @@ def test_rules_sync_consolidates_and_embeds_current_articles(
             )
             assert repeated == counts
             async with pool.acquire() as connection:
+                assert not await stale(connection, (BASE, AMENDMENT))
+                await connection.execute(
+                    "UPDATE rule_documents SET redactor_version = '0' WHERE slug = $1",
+                    AMENDMENT.slug,
+                )
+                assert await stale(connection, (BASE, AMENDMENT))
                 rows = await connection.fetch(
                     "SELECT label, text, text_source FROM rule_passages ORDER BY ordinal"
                 )
