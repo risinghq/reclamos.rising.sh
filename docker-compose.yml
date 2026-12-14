@@ -11,7 +11,7 @@ services:
       timeout: 3s
       retries: 20
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     # Cards and verdicts are paid work that only the database holds. The
     # image's own volume is anonymous and dies with the container.
     volumes:
