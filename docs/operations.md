@@ -96,9 +96,9 @@ COMMIT_SHA=$(git rev-parse HEAD) docker compose --env-file ~/.config/reclamos/pr
 docker compose --env-file ~/.config/reclamos/prod.env exec -T api reclamos migrate
 ```
 
-Every `docker compose` command on the stack, `exec` included, needs
-`COMMIT_SHA` set, because compose reads the whole file. Any value does for a
-command that does not build.
+Every `docker compose` command on the stack, `exec` included, needs `COMMIT_SHA`
+set, because compose reads the whole file. Any value does for a command that
+does not build.
 
 The rate limit and CORS need no setting beyond the compose file:
 `WEB_ORIGINS=https://reclamos.rising.sh`. The worker does not run in production,
