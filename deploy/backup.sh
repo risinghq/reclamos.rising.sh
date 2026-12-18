@@ -9,7 +9,7 @@ compose="docker compose --env-file $HOME/.config/reclamos/prod.env"
 
 mkdir -p "$dir"
 file="$dir/reclamos-$(date +%Y%m%d-%H%M).dump"
-$compose exec -T postgres pg_dump -U reclamos -d reclamos -Fc > "$file.partial"
+COMMIT_SHA=none $compose exec -T postgres pg_dump -U reclamos -d reclamos -Fc > "$file.partial"
 mv "$file.partial" "$file"
 ls -1t "$dir"/reclamos-*.dump | tail -n +15 | xargs -r rm --
 echo "wrote $file"

@@ -9,7 +9,9 @@ paths='^(apps/api/|packages/eval/|pyproject\.toml$|uv\.lock$|deploy/compose\.yml
 
 git fetch -q origin master
 target=$(git rev-parse origin/master)
-deployed=$($compose exec -T api printenv COMMIT_SHA 2>/dev/null || true)
+# compose reads COMMIT_SHA from the shell even for exec; the container's own
+# value is what exec prints.
+deployed=$(COMMIT_SHA=none $compose exec -T api printenv COMMIT_SHA 2>/dev/null || true)
 
 if [ "$deployed" = "$target" ]; then
   exit 0
@@ -21,5 +23,5 @@ fi
 
 git reset -q --hard origin/master
 COMMIT_SHA=$target $compose up -d --build
-$compose exec -T api reclamos migrate
+COMMIT_SHA=$target $compose exec -T api reclamos migrate
 echo "deployed $target"
