@@ -33,9 +33,10 @@ services:
       DB_USER: reclamos
       DB_PASSWORD: ${DB_PASSWORD}
       WEB_ORIGINS: https://reclamos.rising.sh
-      # Only the tunnel reaches the API, so uvicorn takes each visitor's
-      # address from the X-Forwarded-For header Cloudflare sets.
-      FORWARDED_ALLOW_IPS: "*"
+      # Only the tunnel reaches the API. uvicorn skips trusted addresses from
+      # the right of X-Forwarded-For, so the visitor's address is the last one
+      # Cloudflare appended, and a header the visitor sends cannot replace it.
+      FORWARDED_ALLOW_IPS: 172.16.0.0/12
       COMMIT_SHA: ${COMMIT_SHA:?set COMMIT_SHA to the commit being deployed}
     depends_on:
       postgres:

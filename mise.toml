@@ -5,8 +5,6 @@ python.uv_venv_auto = "source"
 python = "3.15.3"
 uv = "0.13.15"
 bun = "1.4.5"
-terraform = "1.17.3"
-tflint = "0.66.0"
 
 [env]
 # uv prefers the Python on PATH, which mise puts first, and downloads one only
@@ -36,15 +34,6 @@ run = "bun x oxlint --deny-warnings apps/web"
 description = "Oxfmt check of Markdown, YAML, JSON, CSS, HTML and TypeScript"
 run = "bun x oxfmt --check ."
 
-[tasks."lint:infra"]
-description = "Terraform format, validate and tflint"
-run = [
-  "terraform -chdir=infra fmt -check",
-  "terraform -chdir=infra init -backend=false -input=false",
-  "terraform -chdir=infra validate",
-  "tflint --chdir=infra",
-]
-
 [tasks.fix]
 description = "Apply safe lint fixes and format every file"
 depends = ["fix:*"]
@@ -61,10 +50,6 @@ run = "bun x oxlint --fix apps/web"
 description = "Oxfmt every supported file, after the lint fixes"
 depends = ["fix:web"]
 run = "bun x oxfmt ."
-
-[tasks."fix:infra"]
-description = "Terraform format"
-run = "terraform -chdir=infra fmt"
 
 [tasks.typecheck]
 description = "Typecheck the Python packages and the web application"

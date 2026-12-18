@@ -25,8 +25,8 @@ Run `bun run --cwd apps/web dev` for the Spanish search page at
 health check is available at <http://localhost:8000/health>.
 
 The repository contains the FastAPI service in `apps/api`, the React web app in
-`apps/web`, the evaluation package in `packages/eval`, and AWS Terraform in
-`infra`.
+`apps/web`, the evaluation package in `packages/eval`, and the production
+Compose stack in `deploy`.
 
 Build the corpus of TRASU resolutions and print what it holds with
 `reclamos corpus crawl` and `reclamos corpus stats`; see the
