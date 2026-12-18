@@ -1,0 +1,64 @@
+name: reclamos-prod
+
+# The production stack. Run it from deploy/ with
+# `docker compose --env-file ~/.config/reclamos/prod.env up -d --build`.
+# Nothing publishes a port: the tunnel reaches the API on the compose network.
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reclamos
+      POSTGRES_USER: reclamos
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the env file}
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "work_mem=32MB"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reclamos -d reclamos"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Cards are paid work that only the database holds.
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    mem_limit: 4g
+    environment:
+      DB_HOST: postgres
+      DB_NAME: reclamos
+      DB_USER: reclamos
+      DB_PASSWORD: ${DB_PASSWORD}
+      WEB_ORIGINS: https://reclamos.rising.sh
+      # Only the tunnel reaches the API, so uvicorn takes each visitor's
+      # address from the X-Forwarded-For header Cloudflare sets.
+      FORWARDED_ALLOW_IPS: "*"
+      COMMIT_SHA: ${COMMIT_SHA:?set COMMIT_SHA to the commit being deployed}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in the env file}
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
