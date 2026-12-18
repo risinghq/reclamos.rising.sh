@@ -10,7 +10,7 @@ browser -> apps/web -> apps/api -> PostgreSQL (pgvector)
 apps/api reclamos cards (offline) -> Anthropic or OpenRouter
 apps/api reclamos outcomes load -> OSIPTEL PUNKU zip -> PostgreSQL
 packages/eval -> retrieval metrics and the judged questions
-infra -> AWS ECS, RDS, S3, ECR, IAM
+deploy -> Docker Compose: PostgreSQL, API, Cloudflare tunnel
 ```
 
 `apps/api/src/reclamos_api/main.py` creates the FastAPI application and owns the
@@ -90,12 +90,10 @@ the API or web app, so it can run in a clean Python environment.
 through the same search code as `POST /search` and builds the gate's fixed
 index. [Evaluation](docs/evaluation.md) describes the commands.
 
-`infra/` defines the AWS deployment: an HTTPS application load balancer, ECS
-Fargate task definitions and services for the API and worker, PostgreSQL RDS, an
-S3 PDF bucket, ECR, the IAM roles those services need, the OIDC role the deploy
-job assumes, and the API's DNS records on Cloudflare. Terraform uses an S3
-backend with native S3 locking; applying it is an operator action. The CI
-workflow deploys the API and the web app on `master`;
+`deploy/` defines the production stack: a Docker Compose file for PostgreSQL,
+the API and a Cloudflare tunnel, a script that rolls the API to `master`, and a
+backup script. The web app is a Cloudflare Worker. The CI workflow deploys the
+web app on `master` and waits for the host to serve the API commit;
 [operations](docs/operations.md) describes the pipeline.
 
 ## Corpus state
