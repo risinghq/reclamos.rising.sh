@@ -100,9 +100,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write
     env:
-      AWS_REGION: us-east-1
       IMAGE_TAG: ${{ github.sha }}
       HEALTH_URL: https://api.reclamos.rising.sh/health
     steps:
@@ -137,67 +135,18 @@ jobs:
             echo "api=true" >> "$GITHUB_OUTPUT"
             echo "$deployed is not an ancestor of $GITHUB_SHA"
           elif git diff --name-only "$deployed" "$GITHUB_SHA" \
-              | grep -qE '^(apps/api/|packages/eval/|pyproject\.toml$|uv\.lock$)'; then
+              | grep -qE '^(apps/api/|packages/eval/|pyproject\.toml$|uv\.lock$|deploy/compose\.yml$)'; then
             echo "api=true" >> "$GITHUB_OUTPUT"
             echo "image paths changed between $deployed and $GITHUB_SHA"
           else
             echo "api=false" >> "$GITHUB_OUTPUT"
             echo "$deployed already covers $GITHUB_SHA"
           fi
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        if: steps.api.outputs.api == 'true'
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
-        id: ecr
-        if: steps.api.outputs.api == 'true'
-      - name: Build and push the image unless it exists
-        if: steps.api.outputs.api == 'true'
-        env:
-          IMAGE:
-            ${{ steps.ecr.outputs.registry }}/reclamos/api:${{ github.sha }}
-        run: |
-          if aws ecr describe-images --repository-name reclamos/api \
-              --image-ids imageTag="$IMAGE_TAG" > /dev/null 2>&1; then
-            echo "$IMAGE already in ECR; skipping build and push"
-            exit 0
-          fi
-          docker build -f apps/api/Dockerfile -t "$IMAGE" .
-          docker push "$IMAGE"
-      - name: Roll the api and worker services
-        id: roll
-        if: steps.api.outputs.api == 'true'
-        env:
-          IMAGE:
-            ${{ steps.ecr.outputs.registry }}/reclamos/api:${{ github.sha }}
-        run: |
-          for family in reclamos-api reclamos-worker; do
-            aws ecs describe-task-definition \
-              --task-definition "$family" --query taskDefinition \
-              > taskdef.json
-            jq --arg image "$IMAGE" --arg tag "$IMAGE_TAG" '
-              .containerDefinitions[0].image = $image
-              | .containerDefinitions[0].environment |=
-                  (map(select(.name != "COMMIT_SHA"))
-                   + [{ name: "COMMIT_SHA", value: $tag }])
-              | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
-                    .compatibilities, .registeredAt, .registeredBy)
-            ' taskdef.json > new-taskdef.json
-            taskdef_arn=$(aws ecs register-task-definition \
-              --cli-input-json file://new-taskdef.json \
-              --query 'taskDefinition.taskDefinitionArn' --output text)
-            echo "${family#reclamos-}=$taskdef_arn" >> "$GITHUB_OUTPUT"
-            aws ecs update-service \
-              --cluster reclamos --service "${family#reclamos-}" \
-              --task-definition "$taskdef_arn" \
-              --query 'service.serviceName' --output text
-          done
-          aws ecs wait services-stable --cluster reclamos --services api worker
+      # deploy/deploy.sh on the host builds and rolls the API within minutes.
       - name: Wait until the API serves this commit
         if: steps.api.outputs.api == 'true'
         run: |
-          for _ in $(seq 1 60); do
+          for _ in $(seq 1 180); do
             commit=$(curl -sS --max-time 10 "$HEALTH_URL" \
               | jq -r '.commit // empty' || true)
             if [ "$commit" = "$IMAGE_TAG" ]; then
@@ -206,37 +155,8 @@ jobs:
             fi
             sleep 10
           done
-          echo "API did not report commit $IMAGE_TAG within 10 minutes"
+          echo "API did not report commit $IMAGE_TAG within 30 minutes"
           exit 1
-      - name: Migrate the data older code derived
-        if: steps.api.outputs.api == 'true'
-        env:
-          TASKDEF: ${{ steps.roll.outputs.worker }}
-        run: |
-          network=$(aws ecs describe-services --cluster reclamos \
-            --services worker \
-            --query 'services[0].networkConfiguration' --output json)
-          task=$(aws ecs run-task --cluster reclamos --launch-type FARGATE \
-            --task-definition "$TASKDEF" --network-configuration "$network" \
-            --overrides '{"containerOverrides":[{"name":"worker","command":["reclamos","migrate"]}]}' \
-            --query 'tasks[0].taskArn' --output text)
-          echo "migration task $task"
-          for _ in $(seq 1 360); do
-            status=$(aws ecs describe-tasks --cluster reclamos --tasks "$task" \
-              --query 'tasks[0].lastStatus' --output text)
-            case "$status" in
-              STOPPED) break ;;
-              None) echo "ECS no longer knows migration task $task"; exit 1 ;;
-            esac
-            sleep 10
-          done
-          aws logs get-log-events --log-group-name /ecs/reclamos \
-            --log-stream-name "worker/worker/${task##*/}" --start-from-head \
-            --query 'events[].message' --output text || true
-          code=$(aws ecs describe-tasks --cluster reclamos --tasks "$task" \
-            --query 'tasks[0].containers[0].exitCode' --output text)
-          echo "migration task $status, exit code $code"
-          [ "$code" = 0 ]
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         if: steps.tip.outputs.current == 'true'
       - run: bun install --frozen-lockfile
